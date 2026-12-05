@@ -1,0 +1,17 @@
+# Normalize text in Git and use LF in working copies by default.
+* text=auto eol=lf
+
+# Native Windows scripts may require CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Preserve binary fixtures and document/image assets byte for byte.
+*.pdf binary
+*.docx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.zip binary
+*.ttf binary
+*.woff2 binary

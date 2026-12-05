@@ -1,0 +1,39 @@
+# Local environment and Python tooling
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+
+# Build outputs (keep future source packaging specifications and scripts)
+/build/
+/dist/
+
+# Local editor, OS, and credentials
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+/.aws/
+/.codex/
+/.agents/
+
+# Private inputs/outputs belong here; synthetic fixtures remain trackable
+/local-data/
+/sensitive-inputs/
+/sensitive-outputs/
+*.log
+
+# Local historical material and derived research artifacts
+/graphify-out/
+/archive/

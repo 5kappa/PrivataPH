@@ -1,0 +1,296 @@
+# PrivataPH Architecture
+
+- **Document version:** 1.1.0
+- **Updated:** 2026-12-06; delivery revised under Decision 026
+- **Status:** Selected for implementation; compatibility, extraction, and demonstration validation pending
+- **Purpose:** Describe the accepted design and implementation selections. No application modules exist yet.
+
+The [PRD](PRD.md) owns product requirements and privacy obligations, and the [pattern catalog](PATTERN_CATALOG.md) owns identifier languages and policies. This document presents the current technical design; the [decision log](DECISIONS.md) preserves rationale and supersession history. It does not expand document coverage or change Decision 025: mask every selected format-and-boundary match, preserve all matching types, and use labels only to refine classification.
+
+These choices are engineering judgments based on the documented requirements and the primary sources linked below. They are not benchmark results or a tested dependency lock. No packages or application code were installed or created when writing this document.
+
+## 1. Selection summary
+
+| # | Previously unspecified area | Selected option | Reason |
+| --- | --- | --- | --- |
+| 1 | Desktop shell and bridge | **pywebview**, with a small explicit Python API exposed through `js_api` | Supplies a desktop window and the bridge without a separate application server. |
+| 2 | Browser engine and platform | **Windows 11 x64**, explicit `edgechromium`, using an installed **Evergreen WebView2 runtime** | Supports the embedded desktop interface on a prepared demonstration machine without runtime bundling. |
+| 3 | Frontend approach | **Plain HTML, CSS, and JavaScript**, with bundled scripts and a handwritten stylesheet | Meets the limited screen and interaction requirements without a frontend framework or Node build pipeline. |
+| 4 | Python runtime | **Standard CPython 3.13 x64**, initially targeting **3.13.18** | Inherited runtime candidate; availability and compatibility remain to be verified. Use the ordinary build rather than the free-threaded variant. |
+| 5 | Dependency versions | The **candidate pins in section 3**, promoted into `uv.lock` after compatibility checks | Makes the first environment reproducible without claiming untested versions are compatible. |
+| 6 | Resource and display limits | **Measured admission limits before the final demonstration**, with explicit display caps in section 4 | Keeps numeric safety claims grounded in fixtures rather than guesses. |
+| 7 | Automata rendering | **Cytoscape.js**, initially its built-in `breadthfirst` layout with stable input order | Provides graph drawing, automatic placement, arrows, labels, and state styling with one bundled library. |
+| 8 | Interface workflow | One window with **Review** and **Automata** tabs; input and export controls stay visible | Keeps the practical workflow and required academic explanation easy to reach. |
+| 9 | Background operations | Standard-library **`ThreadPoolExecutor(max_workers=1)`**, cooperative cancellation with **`threading.Event`**, and a session-generation token | Implements one active operation without introducing another core process or async framework. |
+| 10 | Preprocessing | Format-specific adapters producing the specified **`NormalizedDocument`**, using the conservative rules in section 6 | Reuses one recognition and masking core across every supported format. |
+| 11 | YAML loading and validation | **PyYAML `SafeLoader`**, duplicate-key rejection, and explicit Python validation | Meets the small fixed catalog contract without another schema framework. |
+| 12 | Internal records and bridge API | **Frozen dataclasses**, immutable collections, explicit JSON-compatible view records, and the operations in section 7 | Keeps compiler stages typed while limiting serialization to the actual UI boundary. |
+| 13 | TXT conventions | Strict UTF-8 input with an optional leading BOM; **UTF-8 output without BOM and LF newlines** | Gives deterministic output and simple cross-platform fixtures. |
+| 14 | PDF presentation | **ReportLab Platypus**, **A4 portrait**, **20 mm margins**, bundled static **Noto Sans Regular and Bold**, **11 pt body text with 15 pt leading** | Produces a readable document without reconstructing the original layout. |
+| 15 | Export comparison | Exact TXT comparison; PDF comparison allowing only **whitespace differences**, followed by rescanning | Accommodates generated line wrapping while detecting missing, added, or reordered non-whitespace content. |
+| 16 | Testing and fixtures | **pytest**, **Hypothesis** for selected controller properties, checked-in synthetic fixtures, and a small manual demonstration smoke checklist | Gives strong evidence for the formal core with limited UI automation. |
+
+## 2. Desktop and educational interface
+
+### Local assets and runtime
+
+Use `create_window(html=..., js_api=...)`. Assemble the HTML from trusted bundled interface assets, including the local Cytoscape distribution, with CSS and scripts inlined. Keep document content out of that HTML assembly; supply it later as structured data and render it using text nodes or `textContent`.
+
+Start pywebview with `gui='edgechromium'`, `http_server=False`, and `private_mode=True`. Do not use a relative-path URL: pywebview automatically starts an HTTP server for that loading mode. Direct HTML loading and the bridge are documented in the [pywebview usage guide](https://pywebview.flowrl.com/guide/usage.html).
+
+Use the installed Evergreen WebView2 runtime on the prepared demonstration machine. `edgechromium` is pywebview's renderer name for WebView2; it does not mean opening the Edge browser. Do not bundle a Fixed Version runtime or require `WEBVIEW2_RUNTIME_PATH` for the demonstration. If WebView2 is unavailable, report the missing prerequisite rather than falling back to an older renderer. Install prerequisites during preparation, then verify that the document workflow runs offline. See [Microsoft's runtime distribution options](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/evergreen-vs-fixed-version).
+
+The initial supported platform is Windows 11 x64. Treat Windows 10 as untested rather than promising it. Record the installed runtime version for each demonstration rehearsal; the shared runtime is not an application-pinned bundle. Use an operation-owned temporary browser profile, clear document UI state on session termination, and clean the profile after the browser closes on handled exit. Private mode is not a forensic-erasure guarantee. Verify the no-document-persistence contract in the running app.
+
+### Screens and playback
+
+- **Review:** paste or select a file, run analysis, inspect warnings and findings, and compare normalized input with sanitized logical text. Source navigation uses the existing page/paragraph/cell anchors rather than an original-layout editor.
+- **Automata:** select a catalog pattern and view its expression, epsilon-NFA, DFA, minimized DFA, transformation summaries, transition table, and bounded execution trace.
+- **Trace controls:** Previous, Next, Play/Pause, and Reset. Replay the Python engine's recorded events locally in JavaScript. Keep graph positions fixed during playback and highlight the current state and transition.
+- **Finding labels:** show every accepting type as a possible format match and show any specific supported classification separately. Findings are read-only; the initial review screen does not introduce a control for unmasking accepted matches.
+- **Export:** show the review view, require explicit confirmation and required warning acknowledgements, then let Python present the destination dialog. A blocking warning keeps export disabled.
+
+Use visible text labels, keyboard-operable controls, and symbols or text in addition to color. Display progress by stage and available counts; do not invent completion percentages for opaque parser calls.
+
+Cytoscape renders graph data produced by Python. It does not construct the academic automata or perform recognition. Bind each trace to its actual machine and state IDs; never relabel combined-machine states as if they belonged to an independently compiled selected-pattern graph. When a combined graph is too large, show its bounded table/summary. [Cytoscape.js documentation](https://js.cytoscape.org/)
+
+## 3. Runtime and dependency versions
+
+Use the selected `pyproject.toml` / `uv.lock` approach. The repository currently has neither file; they will be created with the implementation, not simulated by this decision document. Select **uv 0.13.9** as the initial development/build tool and **CPython 3.13.18 x64** as the initial runtime candidate. Obtain a Windows build through uv's managed Python distribution and verify availability before creating the environment. Check availability and support against the official [release index](https://www.python.org/downloads/source/) and [version-status page](https://devguide.python.org/versions/) before use. This documentation cleanup did not reverify the inherited version claims.
+
+The following are inherited candidate pins from the 2026-11-22 selections, retained for traceability. Availability, publisher claims, and compatibility have not been reverified during this cleanup. Do not treat them as an installation instruction or a tested lock; validate them in the first implementation task.
+
+| Package or asset | Candidate pin | Role / source |
+| --- | --- | --- |
+| pywebview | 6.2.1 | [Desktop window and bridge](https://pypi.org/project/pywebview/6.2.1/) |
+| pdfplumber | 0.11.11 | [PDF extraction](https://pypi.org/project/pdfplumber/0.11.11/) |
+| pypdf | 7.1.1 | [PDF eligibility checks and output inspection](https://pypi.org/project/pypdf/7.1.1/) |
+| docx2python | 3.7.2 | [DOCX reading](https://pypi.org/project/docx2python/3.7.2/) |
+| lxml | 6.1.3 | [Narrow OOXML coverage checks](https://pypi.org/project/lxml/6.1.3/) |
+| ReportLab | 5.1.0 | [Sanitized PDF generation](https://pypi.org/project/reportlab/5.1.0/) |
+| PyYAML | 6.0.4 | [Catalog loading](https://pypi.org/project/PyYAML/6.0.4/) |
+| pytest | 9.2.0 | [Development/test only](https://pypi.org/project/pytest/9.2.0/) |
+| Hypothesis | 6.170.17 | [Development/test only](https://pypi.org/project/hypothesis/6.170.17/) |
+| uv | 0.13.9 | [Development/build only](https://pypi.org/project/uv/0.13.9/) |
+| Cytoscape.js | 3.35.0 | [Bundled JavaScript distribution](https://github.com/cytoscape/cytoscape.js/releases/tag/v3.35.0) |
+| Noto Sans | 2.015 | [Bundled static Regular/Bold TTF files and license](https://github.com/notofonts/latin-greek-cyrillic/releases/tag/NotoSans-v2.015) |
+
+Let uv resolve transitive dependencies, including Python.NET, then commit the resulting lock after the relevant import, UI, and fixture compatibility checks pass. Packaging checks are not a prerequisite. Do not hand-pin transitive packages independently. If a candidate fails, change the smallest incompatible component and record why. Use `uv sync --locked` for repeatable development and demonstration setup. [uv locking documentation](https://docs.astral.sh/uv/concepts/projects/sync/)
+
+Vendor the released Cytoscape script and font files with their license notices and source versions. Use the released JavaScript directly; a Node package manager is unnecessary for this frontend. A tested lock and a recorded installed WebView2 version remain demonstration evidence, not claims made by the candidate table. PyInstaller and its build configuration are optional future packaging work, not demonstration dependencies.
+
+## 4. Limits and responsiveness
+
+### Display policy
+
+Choose the following initial presentation caps. They affect educational views, not the completeness of document analysis:
+
+| View | Initial cap | Behavior above the cap |
+| --- | --- | --- |
+| Automaton diagram | 150 states and 450 grouped edges | Show counts and a bounded transition-table view instead of a misleading partial graph. |
+| Transition table | 500 rows | Show a deterministic slice with explicit truncation metadata. |
+| Selected runtime trace | 1,000 events | Stop recording additional display events, report truncation, and continue complete analysis. |
+
+Always return `shown_count`, `truncated`, and `total_count` when cheaply available. These are initial UI choices requiring readability checks, not measured performance ceilings. If full document review cannot fit the measured review-display limit, reject the operation visibly; do not silently omit findings from a purportedly complete review.
+
+### Processing limits
+
+Follow the accepted measurement-first policy rather than inventing safe numeric capacities. Select **preflight admission checks plus cooperative runtime checks**, with all configured values kept in one application limits record. Before the final demonstration, fill and validate every field below for the supported demonstration profile:
+
+| Limit to establish | Enforcement point |
+| --- | --- |
+| Source bytes and pasted-text length | Before parsing or submitting a document. |
+| DOCX ZIP member count and total expanded bytes | Before XML parsing, with bounded reads as well as metadata checks. |
+| PDF page count, expanded content, and structural-object count | At eligibility inspection and supported parser checkpoints. |
+| Extracted Unicode code points, logical units, and findings | While building results; exceeding the limit rejects the operation rather than truncating content. |
+| Per-operation processing budget | Monotonic elapsed-time checks between units/pages and during the application's own loops. |
+| Memory-use target | Measure peak resident memory for representative and boundary fixtures; reduce admission limits until the tested profile stays within the target hardware budget. |
+
+The benchmark question is: **what admission limits keep the supported fixture profile responsive and within memory on the evaluator's machine?** Record OS, CPU/RAM, Python version, lock revision, fixture identity, input/expanded sizes, elapsed time, and peak memory. Test each limit and just beyond it. Compare one meaningful variable at a time. Different document producers and compression ratios are possible confounders.
+
+An in-process thread cannot safely interrupt every third-party parser call or impose a hard process-memory ceiling. Timeouts and cancellation therefore take effect at cooperative checkpoints; the UI must say when cancellation is pending. Do not describe them as parser isolation or guaranteed hard termination. If ordinary supported fixtures require that guarantee to remain usable, revisit the worker-process boundary using measured evidence before the final demonstration.
+
+Use one executor worker and one active operation. Poll bounded operation status every 250 ms while busy. Cancel sets an event and invalidates the session generation; late results are discarded. Permit another operation only after the old worker has finished cleanup. Recheck cancellation, review state, and session identity immediately before publishing output. The standard library supplies the [executor](https://docs.python.org/3/library/concurrent.futures.html#threadpoolexecutor); cancellation of a running call remains cooperative.
+
+## 5. Catalog and data contracts
+
+Use a small subclass of PyYAML's `SafeLoader` to reject duplicate keys. Reject YAML aliases, merge keys, unknown fields, duplicate IDs, invalid enum values, and invalid references. Use explicit checks and frozen dataclasses for this fixed schema; do not add a general validation framework. [PyYAML documentation](https://pyyaml.org/wiki/PyYAMLDocumentation)
+
+The catalog root contains `schema_version`, `catalog_version`, and `patterns`. Each pattern contains `id`, `priority`, `boundary_policy`, `normalizer`, `mask_policy`, `redaction_requirement`, `context_labels`, `sources`, `review_date`, and `variants`. Each variant contains `id`, `expression`, `classification_requirement`, and `max_display_length`. Keeping classification on the variant supports the catalog's grouped-versus-compact rules without an override system. Compute maximum length from the parsed expression and reject a mismatched declared length. Require initial redaction requirements to be `FORMAT_SUFFICIENT`.
+
+Keep the documented expression language and implement it with a small hand-written recursive-descent parser. Use JSON-style escapes inside quoted literals, precedence of repetition before concatenation before alternation, and canonical state traversal. Do not delegate recognition to a platform regex engine. Apply named identifier normalization only after lexical acceptance; preprocessing must not strip separators or rewrite digits to manufacture a match.
+
+Use `@dataclass(frozen=True)` records, tuples, and frozensets internally. Preserve the distinct compiler stages required by Decision 012. Frozen dataclasses alone do not freeze nested lists or dictionaries; construction must copy and freeze their contents. Emit explicit dictionaries/lists only at the bridge boundary. [Python dataclasses](https://docs.python.org/3/library/dataclasses.html)
+
+Minimum shared records are:
+
+| Record | Required content |
+| --- | --- |
+| NormalizedDocument | Session generation, format and adapter identity, ordered units, structural boundaries, optional relationships, and warnings. |
+| TextUnit | Stable unit ID, kind, text, source anchors, and soft-join records. |
+| Finding | Finding/unit IDs, `[start, end)`, complete pattern/variant tags, classification, evidence codes, and mask. |
+| Warning | Stable code, severity, safe message, and affected unit/anchor references when available. |
+| SanitizedDocument | Redacted units and safe output structure; no original parser object or source bytes. |
+| OperationStatus | Generation, state, stage, available counts, cancellation state, and safe errors. |
+| AutomatonView / TraceView | Machine identity, stable state/transition IDs, safe event metadata, and explicit truncation counts. |
+
+Offsets are zero-based Unicode code-point offsets within a logical unit. JavaScript converts them explicitly when interacting with APIs using UTF-16 indices. Test a non-BMP character before an identifier so highlight positions cannot silently drift. Document-derived trace records use symbol classes, positions, state IDs, tag sets, and action names rather than raw matched characters. Raw text belongs only in the session-scoped review preview; use synthetic inputs for demonstrations that show actual candidate values.
+
+## 6. Preprocessing and output rules
+
+### Common input contract
+
+- **Paste/TXT:** normalize CRLF and CR to LF. Decode TXT strictly as UTF-8, accepting an optional leading UTF-8 BOM. Preserve other characters, spaces, punctuation, and explicit line boundaries. Do not apply compatibility normalization to turn Unicode lookalikes into supported ASCII digits.
+- **DOCX:** concatenate formatting runs within each supported body paragraph or ordinary table cell, retain document order, and create hard boundaries between units. Use `docx2python` records for extraction and narrow `lxml`/ZIP inspection for coverage. Configure custom XML inspection without entity resolution or network access. Emit only the approved adjacent label-cell relationship; do not flatten neighboring cells into one identifier.
+- **PDF:** use `pdfplumber` character/word positions for upright, ordinary single-column text. Start with its documented 3-point x/y text tolerances and fixture-test them. Retain page anchors. Use `pypdf` for eligibility checks. Reject encrypted, form-bearing, materially rotated, image-only, and uncertain reading-order inputs under the accepted coverage rules.
+- **Visual wraps:** reconstruct continuation only within a supported logical block using an explicit fixture-backed geometry rule. Do not delete every extracted newline. If a potentially relevant split or unexamined region cannot be interpreted reliably, issue `BLOCKING`; a coarse navigation anchor alone may be `ACKNOWLEDGEABLE`.
+
+PDF coordinates and extension names are not proof of trustworthy reading order. The selected method is conservative admission against a tested document profile, not a claim that every problematic PDF can be detected automatically. Numeric geometry thresholds beyond the initial library tolerances must be established by fixtures. [pdfplumber extraction controls](https://github.com/jsvine/pdfplumber#extracting-text)
+
+### Export
+
+Generate TXT as UTF-8 without BOM, use LF between logical text lines, tabs between cells in a table row, and a blank line between paragraphs or page-separated blocks. Preserve meaningful in-unit whitespace and the presence of a final empty logical line; do not add or remove a final newline merely as a save convention. Test the exact serialization from known units.
+
+Generate PDF with the summary's A4/font settings. Flow paragraphs and ordinary tables into new pages. Escape source text before passing it to ReportLab's markup-aware paragraph API. Disable discretionary hyphenation and automatic ligature substitution where they would change extractable text. Wrap long tokens visually without inserting or deleting non-whitespace characters. If the layout engine cannot preserve the logical content, fail PDF export and allow TXT export after the same review preconditions.
+
+Bundle the static Noto Sans Regular/Bold files and their OFL notice. Check font coverage for every non-whitespace character before generation. A missing glyph or unsupported script-rendering requirement must block PDF export with an explanation; never replace text silently with a box or question mark. TXT remains available. A Unicode-capable font does not imply support for every script.
+
+For verification, compare TXT exactly with expected serialized sanitized text. For PDF, extract text with `pypdf`, normalize line endings, remove Unicode whitespace from both expected and extracted text, and require the resulting code-point sequences to be identical. Do not case-fold, strip punctuation, normalize digits, or discard arbitrary control characters. Then rescan the extracted text with the same generated recognizer and require no actionable identifiers. Whitespace-insensitive comparison verifies content sequence only; fixture checks separately verify readable paragraphs, tables, and pagination. Keep temporary output, human review, destination safety, and atomic publication from Decision 016.
+
+## 7. Bridge operations
+
+Expose only these application operations through one dedicated API object. Other Python helpers and filesystem access stay private. Every document-scoped request carries the current generation; validate arguments and reject stale generations on the Python side.
+
+| Operation | Purpose |
+| --- | --- |
+| `catalog_summary()` | Return available pattern IDs and safe display metadata. |
+| `open_file()` | Ask Python to display the native file dialog, then start import/analysis. |
+| `submit_text(text)` | Start the same workflow for pasted input. |
+| `operation_status(generation)` | Return bounded progress/state/error records for the active operation. |
+| `review(generation)` | Return complete admitted review content, findings, and warnings. |
+| `automaton_view(pattern_id, stage)` | Return a bounded view of a catalog-generated machine. |
+| `trace(generation, finding_id)` | Return a bounded privacy-safe trace for a selected finding. |
+| `confirm_review(generation, acknowledged_warning_codes)` | Record explicit user confirmation and verify every required acknowledgement. |
+| `export(generation, format)` | Ask Python to select the destination and run verified export after its preconditions pass. |
+| `cancel(generation)` / `close_document(generation)` | Invalidate the session, cancel cooperatively where necessary, and clear its state on handled completion. |
+
+Mutating operation requests return an accepted generation/state promptly; long work runs on the single worker. Use simple result envelopes containing `ok`, `generation` where applicable, `data`, and a safe `error` code/message on failure. UI code does not receive source paths, original file bytes, parser objects, arbitrary Python evaluation, or unrestricted filesystem methods. Apply the existing safe-diagnostic policy to caught bridge errors rather than exposing raw exception strings.
+
+
+## 8. System structure and formal core
+
+The application is a layered modular monolith: one Python application process
+with a bundled web interface. Dependencies point toward a UI-independent core.
+These are logical module boundaries, not a claim that source directories exist.
+
+| Module | Responsibility | Dependency boundary |
+| --- | --- | --- |
+| `catalog` | Safe loading, schema, policies, version and identity. | No document, UI, bridge, or application-service imports. |
+| `automata` | Expression parsing, finite-length analysis, immutable stages, compilation and equivalence. | No document libraries or UI dependencies. |
+| `engine` | Scanning, context, classification, masking, safe traces. | Consumes normalized contracts and compiled catalog, never parser or UI objects. |
+| `documents` | Normalized units, anchors, relationships, warnings, concrete importers. | Adapters own parsing libraries; no identifier recognition inside adapters. |
+| `exporters` | TXT and regenerated PDF generation and verification. | Accept only `SanitizedDocument`; no original parser object or source container. |
+| `application` | Orchestration, worker, session, cancellation, safe failures, review and publication. | Coordinates public module contracts. |
+| `bridge` | Allowlisted request/result projections for the interface. | No arbitrary evaluation, Python objects, or unrestricted filesystem access. |
+
+```text
+Bundled UI -> allowlisted bridge -> application services
+                                       |
+       catalog -> automata             |
+                     |                 |
+Source -> documents -> engine -> SanitizedDocument -> exporters -> verified output
+                        |
+                 review / safe views
+```
+
+Python owns file dialogs, paths, and I/O. Only the review content and explicit
+safe view records needed by the UI cross the bridge. External exceptions are
+translated at adapter boundaries; raw exception strings do not reach users.
+Avoid a general miscellaneous models/utilities package. The contract details and
+rationale are preserved in [Decision 013](DECISIONS.md#decision-013-layered-modular-monolith-with-explicit-contracts).
+
+### Formal pipeline
+
+The executable recognizer is generated through one inspectable compiler-style pipeline:
+
+```text
+Versioned pattern specifications
+        ↓ parse
+Regular-expression syntax trees
+        ↓ Thompson construction
+Tagged ε-NFA
+        ↓ subset construction
+Tagged DFA
+        ↓ dead-state completion
+Minimized tagged DFA
+        ↓ bounded output controller
+Deterministic whole-input redaction transducer
+```
+
+The application must expose a compact educational walkthrough for one selected pattern: its regular expression, Thompson ε-NFA, determinized DFA, minimized DFA, representative transition data, a summary of subset construction and minimization, and a bounded step-by-step runtime trace. Full combined-catalog graphs, complete subset inventories, full table-filling matrices, and interactive provenance overlays are not required in the initial interface. Recognition must still use the generated automata rather than a platform regular-expression engine.
+
+### Whole-input runtime
+
+The runtime is a deterministic subsequential transducer implemented as a compact Mealy-style controller over the minimized tagged DFA. The initial API receives one complete normalized document in memory and processes it from start to end, delaying output in a bounded candidate buffer until the machine can determine whether characters form an identifier.
+
+The scanner uses longest accepted prefix, then an explicit priority rule for equal-length lexical matches. A boundary or end-of-input finalizes a candidate. Every selected span satisfying a supported identifier format and its boundary rules emits `[REDACTED]`, regardless of whether a label is present or classification is resolved. Rejected candidates are flushed unchanged and any suffix is reconsidered. The resolver preserves every accepting tag and uses available context only to refine the reported classification. A resumable chunked-input API and chunk-independence guarantee are deferred; this does not change the generated automata or the deterministic whole-input result.
+
+Only patterns with bounded maximum length may enter the initial catalog. Raw candidate text and matched values must not be written to ordinary logs or exported trace metadata.
+
+### Stage and boundary contracts
+
+Every compiler stage is immutable, validated, and canonically ordered. Preserve
+separate expression, tagged NFA, determinized DFA, completed DFA, minimized DFA,
+and scanner-controller representations. Observable equivalence compares the
+complete accepting pattern/variant tag set, not just acceptance or the priority
+winner. Preserve explanatory provenance without preventing valid semantic merges.
+Context automata remain separate from identifier-DFA state equivalence.
+
+`NUM_BOUNDARY` observes adjacent ASCII digits, start/end, or structural events;
+boundary characters are not masked. Hard authored line/paragraph, page, cell,
+and row boundaries must not manufacture a cross-boundary identifier. A justified
+visual-wrap continuation is different from a hard break. Normalize named
+identifier values only after lexical acceptance.
+
+An inline approved label must precede the value in the same logical unit, ending
+no more than 16 normalized character positions before the value. Only horizontal
+whitespace and `:`, `-`, `=`, `#` may intervene. Conflicting labels cannot be resolved
+by proximity alone. Structured context is limited to `ADJACENT_TABLE_LABEL`.
+The [catalog](PATTERN_CATALOG.md) owns lexical forms and classification policies;
+[Decisions 009–014](DECISIONS.md#decision-009-versioned-yaml-catalog-with-a-restricted-regular-language-syntax)
+preserve the detailed language, context, and normalized-model contracts.
+
+## 9. Session, export transaction, and demonstration setup
+
+Keep one generation-scoped, memory-first document session and no browser storage
+of document-derived content. A close, replacement, cancellation, or handled failure
+invalidates old results and clears state after worker cleanup. No reversal maps,
+document-derived caches, raw-content telemetry, or ordinary raw-value diagnostics
+are permitted. Library-required temporary state is operation-owned and cleaned
+on handled exits. Cleanup after abnormal process termination and forensic erasure
+are not guaranteed; see [Decision 017](DECISIONS.md#decision-017-ephemeral-memory-first-privacy-lifecycle).
+
+The application checks review confirmation, warning acknowledgement, generation,
+and cancellation before export and again before publication. Reject the resolved
+source path as a destination; require confirmation to replace another existing file.
+Write a candidate to an operation-owned temporary file in the destination directory,
+verify it, then publish atomically. Failure or cancellation removes the candidate
+and preserves the source and existing destination. Return only safe receipt/status
+metadata; use `EXPORTED_WITH_WARNINGS` when acknowledged warnings remain.
+See [Decision 016](DECISIONS.md#decision-016-verified-irreversible-regenerated-output).
+
+Run the application from a documented Python environment on the prepared
+Windows 11 x64 demonstration machine. Supply `pyproject.toml`, a generated
+`uv.lock`, tested Python/tool versions, and verified setup and launch instructions.
+Keep interface scripts, static fonts, and their license notices in the project
+so document processing does not depend on remote assets. Python, dependencies,
+and Evergreen WebView2 may be installed before the demonstration.
+
+Check the actual demonstration machine with representative synthetic workflows.
+A portable ZIP, PyInstaller specification, runtime bundle, clean-machine test,
+and installation-free launch are not required. Revisit packaging only if a
+course deliverable or later distribution need requires it. This supersedes
+the delivery constraints described in the older decisions under
+[Decision 026](DECISIONS.md#decision-026-demonstration-first-delivery).
+The demonstration checks are in [TESTING.md](TESTING.md), and their order is in
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). No application setup exists yet.
