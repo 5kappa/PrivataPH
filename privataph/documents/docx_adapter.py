@@ -44,9 +44,9 @@ DOCX_ADAPTER_NAME = "docx2python_lxml_adapter"
 
 DEFAULT_MAX_DOCX_BYTES = 5 * 1024 * 1024
 DEFAULT_MAX_DOCX_ZIP_MEMBERS = 500
-DEFAULT_MAX_DOCX_EXPANDED_BYTES = 25 * 1024 * 1024
-DEFAULT_MAX_DOCX_CHARS = 1_000_000
-DEFAULT_MAX_DOCX_UNITS = 100_000
+DEFAULT_MAX_DOCX_EXPANDED_BYTES = 15 * 1024 * 1024
+DEFAULT_MAX_DOCX_CHARS = 500_000
+DEFAULT_MAX_DOCX_UNITS = 10_000
 
 _W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"

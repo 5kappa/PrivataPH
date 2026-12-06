@@ -1,13 +1,14 @@
 # PrivataPH Testing Strategy
 
 - **Updated:** 2026-12-06
-- **Status:** Phases 1–5 verified on Windows 11 x64 (`.\.venv\Scripts\pytest.exe -v`, `.\.venv\Scripts\python.exe -m privataph --self-test`, `uvx --from uv==0.13.9 uv lock --check`); Phase 6 (measured hardware admission/memory limits & offline demonstration rehearsal) remains pending.
+- **Status:** Phases 1–6 verified on Windows 11 x64 (`.\.venv\Scripts\pytest.exe -v` `201 passed`, `.\.venv\Scripts\python.exe -m privataph --self-test` `"ok": true`, `uvx --from uv==0.13.9 uv lock --check` exit `0`).
 
 The [PRD](PRD.md) owns requirements, the [catalog](PATTERN_CATALOG.md) owns
 identifier policies, and the [architecture](ARCHITECTURE.md) owns contracts.
-This document owns how evidence will be collected. Verified test and launch
-commands in the locked `.venv` are: `.\.venv\Scripts\pytest.exe -v`,
-`.\.venv\Scripts\python.exe -m privataph --self-test`, and
+This document owns how evidence is collected. Verified test and launch
+commands in the locked `.venv` are: `.\.venv\Scripts\python.exe -m privataph`,
+`.\.venv\Scripts\pytest.exe -v`, `.\.venv\Scripts\python.exe -m privataph --self-test`,
+`.\.venv\Scripts\python.exe spikes/benchmark_phase6_limits.py`, and
 `uvx --from uv==0.13.9 uv lock --check`.
 
 ## Requirement coverage
@@ -92,8 +93,11 @@ against checked-in synthetic fixtures in `tests/fixtures/phase2_probes/` and
   tables, raw-XML zero-leak inspection across every exported `.docx` ZIP member, and
   roundtrip PrivataPH re-scan parity (`findings == ()`).
 
-Provisional admission limits (`ApplicationLimits.is_measured = False`) remain in
-development bounds until Phase 6 hardware benchmarks record measured capacities.
+Phase 6 hardened and measured the admission limits (`ApplicationLimits.is_measured = True`
+in `privataph/application/limits.py`), verified cooperative cancellation (`CANCELLING -> IDLE`),
+added per-page `page.flush_cache()` memory release in `privataph/documents/pdf_adapter.py`,
+ran an automated security/privacy audit (`test_security_privacy_and_core_invariant_audit`),
+and rehearsed all formats end-to-end against `demo_kit/` (`tests/test_phase6_hardening_and_demo.py`).
 
 Apply the exact export comparison contract in
 [ARCHITECTURE.md](ARCHITECTURE.md#export). PDF whitespace-insensitive equality
@@ -103,24 +107,54 @@ exhaustive enumeration of every possible PDF object is outside the initial scope
 
 ## Measurement record
 
-Before selecting numeric admission limits, ask which limits keep the supported
-profile responsive within the evaluator machine's memory budget. Record OS,
-CPU/RAM, Python and tool versions, source revision, lock revision, fixture identity,
-source/expanded sizes, elapsed time, and peak resident memory. Change one meaningful
-variable at a time and test at and just beyond each limit. Document producers,
-compression ratios, and extraction complexity can confound conclusions. Report
-inconclusive outcomes rather than turning an assumption into a supported limit.
+Hardware admission, latency, and peak resident memory (`PeakWorkingSetSize` via Win32
+`K32GetProcessMemoryInfo`) were measured on 2026-12-06 using isolated per-case subprocesses
+in `spikes/benchmark_phase6_limits.py` (with `tracemalloc` disabled during timing/RSS
+measurement so interpreter tracing overhead did not inflate physical memory or wall time).
+
+### Recorded environment
+
+- **OS:** Windows 11 Home 64-bit (`10.0.26300`, `AMD64`)
+- **CPU & RAM:** AMD Ryzen AI 7 350 w/ Radeon 860M (`8 cores / 16 logical`), `15.29 GiB` physical RAM
+- **Python & tooling:** `CPython 3.13.18 x64` (uv-managed), `uv 0.13.9`, Evergreen WebView2 `158.0.4370.61`
+- **Source & lock revision:** git short HEAD `dfefca6` (Phase 6 benchmark run), `uv.lock` SHA-256 `3c4eddf81d20cf796fc71906ded0c734d9bb9b2d5a98ad9b8dc7623f17366688`
+
+### Measured capacities and boundary checks
+
+| Benchmark case | Status / outcome | Scale / input size | Analyze / reject (ms) | Review + export (ms) | Peak RSS (MiB) |
+| --- | --- | --- | ---: | ---: | ---: |
+| `startup_compile` | Compiled catalog + automata | 6 patterns, 12 variants | `134.1` | — | `56.93` |
+| `txt_at_500k_chars` | Admitted + TXT verified | `500,000 B`, `5,000` units, `2,000` findings | `897.8` | `15.8` + `391.1` | `80.33` |
+| `txt_at_10k_units` | Admitted at unit ceiling | `309,999 B`, `10,000` units, `2,000` findings | `722.8` | — | `84.45` |
+| `txt_at_5k_findings` | Admitted at finding ceiling | `124,999 B`, `2,500` units, `5,000` findings | `471.4` | — | `87.70` |
+| `paste_over_500k_chars` | Rejected (`INPUT_TOO_LARGE`) | `500,001` pasted chars | `0.12` | — | `57.77` |
+| `txt_over_10k_units` | Rejected (`TOO_MANY_UNITS`) | `10,001` lines | `11.94` | — | `62.35` |
+| `txt_over_5k_findings` | Rejected (`LIMIT_EXCEEDED`) | `5,002` findings | `505.58` | — | `79.96` |
+| `file_over_5mib` | Rejected (`FILE_TOO_LARGE`) | `5,242,881 B` (`5 MiB + 1`) | `0.13` | — | `62.52` |
+| `pdf_25_pages` | Admitted + PDF verified | `25` pages, `34,807 B`, `625` units, `250` findings | `890.2` | `2.6` + `180.9` | `128.32` |
+| `pdf_50_pages` | Admitted at page ceiling + PDF verified | `50` pages, `55,124 B`, `1,250` units, `500` findings | `1,630.8` | `5.5` + `365.5` | `192.93` |
+| `pdf_over_50_pages` | Rejected (`PDF_TOO_MANY_PAGES`) | `51` pages | `20.96` | — | `64.64` |
+| `pdf_over_objects_boundary` | Rejected (`PDF_TOO_MANY_OBJECTS`) | `29` xref objects (`max_objects=28`) | `0.93` | — | `59.51` |
+| `docx_2000_paras` | Admitted + DOCX verified | `9,267 B` (`211,422 B` XML), `2,000` units, `800` findings | `449.5` | `6.8` + `334.5` | `76.46` |
+| `docx_5000_paras` | Admitted + DOCX verified | `21,519 B` (`528,822 B` XML), `5,000` units, `2,000` findings | `1,025.9` | `15.6` + `766.8` | `102.38` |
+| `docx_10000_units` | Admitted at unit ceiling + DOCX verified | `31,842 B` (`510,947 B` XML), `10,000` units, `2,300` findings | `1,432.1` | `24.2` + `1,109.4` | `119.79` |
+| `docx_over_500_members` | Rejected (`DOCX_TOO_MANY_MEMBERS`) | `502` ZIP entries | `13.82` | — | `62.47` |
+| `docx_over_15mib_expanded` | Rejected (`DOCX_EXPANDED_TOO_LARGE`) | `16,271 B` ZIP (`15,733,746 B` expanded) | `15.12` | — | `117.16` |
+| `docx_over_10k_units` | Rejected (`TOO_MANY_UNITS`) | `10,001` paragraphs | `833.01` | — | `88.83` |
+| `pdf_50_pages_cancel` | Cancelled (`CANCELLING -> IDLE`) | `50` pages cancelled mid-flight | `25.8` (cancel-to-IDLE) | — | `75.77` |
+
+### Measured limitations and confounders
+
+- Synthetic PDFs use single-column upright `Noto Sans 11 pt` text (`25` lines/page); real-world PDFs with dense vector paths, complex font subsets, or heavy embedded images can consume more time and RAM per page, which is why the measured admission cap was tightened from provisional `100` pages / `50,000` xref objects to `50` pages / `25,000` xref objects (`192.93 MiB` peak RSS at 50 pages with `page.flush_cache()`).
+- Synthetic DOCX expansion ratios vary steeply with XML repetition (`16 KB` ZIP expanding to `15.7 MB`), which is caught preflight by `max_docx_expanded_bytes = 15 MiB` before `lxml`/`docx2python` parsing.
+- Cooperative timeout (`max_processing_seconds = 30.0`) and cancellation take effect at adapter page/unit checkpoints and every 1,024 DFA steps; individual third-party C/Python calls (e.g., `page.chars` extraction on a single dense page) complete before the next checkpoint.
 
 ## Demonstration smoke checklist
 
-- Prepare the Windows 11 x64 machine with Python, locked dependencies, and Evergreen WebView2; verify setup and launch instructions and record actual versions.
-- Launch from that environment and run the document workflow offline. Prerequisite installation may require network access before the demonstration.
-- Exercise the direct-HTML bridge, representative graph, trace playback, and profile cleanup.
-- Complete review and TXT/PDF export for each supported final input format.
-- Reject unsupported input and demonstrate blocking/acknowledgeable warning behavior.
-- Exercise cancellation, handled failure, and document replacement; discard stale results.
-- Verify source immutability, destination safety, verified publication, and cleanup.
-- Check offline operation and no prohibited document-derived storage or diagnostics.
+- **Verified (2026-12-06):** Windows 11 x64 environment (`CPython 3.13.18`, `uv.lock`, Evergreen WebView2 `158.0.4370.61`) launches offline via `.\.venv\Scripts\python.exe -m privataph` and passes `--self-test` (`"ok": true`).
+- **Verified (2026-12-06):** Direct-HTML bridge (`http_server_is_none == True`), Cytoscape `3.35.0` graph (`external_asset_count == 0`), `opaque_origin_blocked` storage, DOM wipe on close (`dom_wiped_after_close == True`), and temp WebView2 profile cleanup (`profile_dir_exists_after_exit == False`).
+- **Verified (2026-12-06):** Complete Paste, UTF-8 TXT, ordinary PDF, and ordinary DOCX workflows with review/acknowledgement gates, non-destructive verified TXT/PDF/DOCX exports, and roundtrip zero-hit rescans (`tests/test_phase6_hardening_and_demo.py`, `demo_kit/`).
+- **Verified (2026-12-06):** Ineligible input rejection (`PDF_IMAGE_ONLY`, `PDF_ENCRYPTED`, `DOCX_ENCRYPTED`, `DOCX_MACRO_UNSUPPORTED`, over-limit rejections), `BLOCKING` / `ACKNOWLEDGEABLE` warnings, cooperative cancellation (`CANCELLING -> IDLE`), stale generation rejection, and source/destination overwrite protection.
 
 Only a few representative workflows run end to end. Do not add a dedicated
 network-test harness, exhaustive lifecycle permutations, or chunk-partition tests
@@ -133,11 +167,10 @@ are optional future distribution checks, not demonstration acceptance criteria.
 
 ## Execution and demonstration status
 
-Phases 1–5 unit, equivalence, property, UI/bridge, TXT, PDF, and DOCX suites pass
-on Windows 11 x64 (`tests/test_phase1_ui_feasibility.py` through
-`tests/test_phase5_docx_pipeline.py`). Phase 6 (measured hardware admission/memory
-benchmarks and offline demonstration rehearsal) remains pending. Its execution order
-is in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Store safe results with the
-change or demonstration evidence, including configuration and limits. A candidate pin
-table, a strategy document, or a successful development launch alone is not a
-passing lock, a supported document profile, or a rehearsed working demonstration.
+Phases 1–6 unit, equivalence, property, UI/bridge, TXT, PDF, DOCX, hardening,
+security-audit, and offline demo-kit rehearsal suites pass on Windows 11 x64
+(`tests/test_phase1_ui_feasibility.py` through `tests/test_phase6_hardening_and_demo.py`,
+`201 passed` in `pytest`). All verification commands, measured hardware numbers,
+and synthetic demo fixtures are recorded above and in
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Optional PyInstaller packaging
+remains deferred per [Decision 026](DECISIONS.md#decision-026-demonstration-first-delivery).

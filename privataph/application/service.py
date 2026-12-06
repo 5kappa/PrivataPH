@@ -164,6 +164,7 @@ class PrivataPHService:
                 "max_docx_zip_members": self.limits.max_docx_zip_members,
                 "max_docx_expanded_bytes": self.limits.max_docx_expanded_bytes,
                 "max_findings": self.limits.max_findings,
+                "max_processing_seconds": self.limits.max_processing_seconds,
                 "max_diagram_states": self.limits.max_diagram_states,
                 "max_diagram_edges": self.limits.max_diagram_edges,
                 "max_table_rows": self.limits.max_table_rows,
@@ -286,11 +287,13 @@ class PrivataPHService:
                 self._run_analysis_job,
                 gen,
                 cancel_event,
-                lambda _deadline: import_paste_text(
+                lambda deadline_monotonic: import_paste_text(
                     text,
                     generation=gen,
                     max_chars=self.limits.max_extracted_chars,
                     max_units=self.limits.max_units,
+                    cancel_check=cancel_event.is_set,
+                    deadline_monotonic=deadline_monotonic,
                 ),
                 None,
             )
@@ -371,13 +374,15 @@ class PrivataPHService:
                         deadline_monotonic=deadline_monotonic,
                     )
             else:
-                def _import_fn(_deadline_monotonic: float) -> NormalizedDocument:
+                def _import_fn(deadline_monotonic: float) -> NormalizedDocument:
                     return import_txt_file(
                         path,
                         generation=gen,
                         max_bytes=self.limits.max_source_bytes,
                         max_chars=self.limits.max_extracted_chars,
                         max_units=self.limits.max_units,
+                        cancel_check=cancel_event.is_set,
+                        deadline_monotonic=deadline_monotonic,
                     )
 
             self._active_future = self._executor.submit(
@@ -462,6 +467,14 @@ class PrivataPHService:
                         "INTERNAL_ERROR",
                         "Document processing failed safely.",
                     )
+        finally:
+            with self._lock:
+                if self._cancel_event is cancel_event:
+                    self._cancel_event = None
+                    if self._state is OperationState.CANCELLING and not self._closed:
+                        self._state = OperationState.IDLE
+                        self._stage = OperationStage.CANCELLED
+                        self._error = None
 
     def operation_status(self, generation: int) -> OperationStatus:
         """Return bounded progress and state metadata for the active generation."""
@@ -745,6 +758,7 @@ class PrivataPHService:
                 self._state = OperationState.CANCELLING
                 self._stage = OperationStage.CANCELLED
             else:
+                self._cancel_event = None
                 self._state = OperationState.IDLE
                 self._stage = OperationStage.CANCELLED
             return self._status_locked()

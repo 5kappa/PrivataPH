@@ -165,6 +165,7 @@ def test_live_app_self_test_end_to_end_and_profile_cleanup() -> None:
     assert checks["initial_edge_count"] > 0
     assert checks["bbox_positive"] is True
     assert checks["external_asset_count"] == 0
+    assert checks["storage_status"] == "opaque_origin_blocked"
     assert checks["profile_populated_during_run"] is True
     assert checks["finding_count"] == 3
     assert checks["highlight_check"]["markedText"] == "000011112222"
@@ -173,6 +174,7 @@ def test_live_app_self_test_end_to_end_and_profile_cleanup() -> None:
     assert checks["trace_step_next"] == 1
     assert checks["trace_step_reset"] == 0
     assert checks["closed_ok"] is True
+    assert checks["dom_wiped_after_close"] is True
     assert checks["final_review_loaded"] is False
 
     cleanup = report["cleanup"]

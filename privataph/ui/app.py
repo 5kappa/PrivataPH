@@ -549,6 +549,18 @@ def launch_app(*, self_test: bool = False) -> tuple[int, dict[str, Any]]:
             step_next = window.evaluate_js("window.__privataphNextTraceStep()")
             step_reset = window.evaluate_js("window.__privataphResetTraceStep()")
             closed_ok = window.evaluate_js("window.__privataphCloseForTest()")
+            dom_after_close = window.evaluate_js("window.__privataphInspectDomWipeForTest()")
+            dom_wiped_after_close = False
+            if isinstance(dom_after_close, dict) and dom_after_close.get("pasteValue") == "":
+                combined_dom = " ".join(
+                    str(dom_after_close.get(k, ""))
+                    for k in ("highlightedText", "sanitizedText", "findingsText")
+                )
+                dom_wiped_after_close = (
+                    "000-111-222" not in combined_dom
+                    and "000011112222" not in combined_dom
+                    and "09001112222" not in combined_dom
+                )
 
             final_state = window.evaluate_js("window.__PRIVATAPH_STATE__")
             bbox = state.get("bbox") or {}
@@ -585,6 +597,7 @@ def launch_app(*, self_test: bool = False) -> tuple[int, dict[str, Any]]:
                 "trace_step_next": step_next,
                 "trace_step_reset": step_reset,
                 "closed_ok": closed_ok,
+                "dom_wiped_after_close": dom_wiped_after_close,
                 "final_review_loaded": final_state.get("reviewLoaded") if isinstance(final_state, dict) else None,
             }
             all_passed = (
@@ -603,6 +616,7 @@ def launch_app(*, self_test: bool = False) -> tuple[int, dict[str, Any]]:
                 and (state.get("edgeCount") or 0) > 0
                 and bbox_positive
                 and state.get("externalAssetCount") == 0
+                and state.get("storageStatus") == "opaque_origin_blocked"
                 and profile_populated
                 and review_state.get("findingCount") == 3
                 and isinstance(highlight_check, dict)
@@ -612,6 +626,7 @@ def launch_app(*, self_test: bool = False) -> tuple[int, dict[str, Any]]:
                 and step_next == 1
                 and step_reset == 0
                 and closed_ok is True
+                and dom_wiped_after_close is True
                 and isinstance(final_state, dict)
                 and final_state.get("reviewLoaded") is False
             )

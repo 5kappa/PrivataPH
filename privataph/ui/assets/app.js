@@ -932,6 +932,9 @@
           stopPolling();
           clearDocumentUiState();
           setStatusBadge("IDLE");
+          if (st.stage === "CANCELLED") {
+            showInfo("Operation cancelled and prior session state cleared.");
+          }
         }
       });
     }
@@ -985,6 +988,20 @@
       setText("meta-compiler-version", resp.data.compiler_version);
       setText("privacy-notice-text", resp.data.privacy_notice);
       setText("privacy-supporting-text", resp.data.privacy_supporting_sentence);
+      if (resp.data.limits) {
+        var lim = resp.data.limits;
+        var mib = Math.round((lim.max_source_bytes || 0) / (1024 * 1024));
+        var modeLabel = lim.is_measured ? "Measured" : "Provisional";
+        setText(
+          "limits-hint",
+          "Local ephemeral session — nothing uploaded or saved to browser storage. " +
+            modeLabel + " limits: " + String(mib) + " MiB file, " +
+            Number(lim.max_paste_chars).toLocaleString() + " chars, " +
+            Number(lim.max_units).toLocaleString() + " units, " +
+            String(lim.max_pdf_pages) + " PDF pages, " +
+            Number(lim.max_findings).toLocaleString() + " findings."
+        );
+      }
 
       var patSelect = el("select-pattern");
       clearChildren(patSelect);
@@ -1045,14 +1062,25 @@
     var api = getApi();
     if (!api || !activeGeneration) { return; }
     api.cancel(activeGeneration).then(function (resp) {
-      if (resp && resp.ok && resp.generation) {
+      if (!resp || !resp.ok || !resp.data) {
+        showError(resp && resp.error ? resp.error.message : "Unable to cancel operation.");
+        return;
+      }
+      if (resp.generation) {
         activeGeneration = resp.generation;
         window.__PRIVATAPH_STATE__.generation = activeGeneration;
         setText("meta-generation", String(activeGeneration));
       }
       clearDocumentUiState();
-      setStatusBadge("IDLE");
-      showInfo("Operation cancelled and prior session state cleared.");
+      if (resp.data.state === "CANCELLING") {
+        setStatusBadge("CANCELLING");
+        setText("op-progress-text", "Stage: cancelling (waiting for worker cleanup)...");
+        showInfo("Cancellation pending — waiting for worker cleanup…");
+        startStatusPolling(activeGeneration);
+      } else {
+        setStatusBadge("IDLE");
+        showInfo("Operation cancelled and prior session state cleared.");
+      }
     });
   });
 
@@ -1225,6 +1253,15 @@
     el("paste-input").value = "";
     clearDocumentUiState();
     return true;
+  };
+
+  window.__privataphInspectDomWipeForTest = function () {
+    return {
+      pasteValue: el("paste-input").value,
+      highlightedText: el("highlighted-preview").textContent,
+      sanitizedText: el("sanitized-preview").textContent,
+      findingsText: el("findings-tbody").textContent
+    };
   };
 
   window.addEventListener("pagehide", function () {

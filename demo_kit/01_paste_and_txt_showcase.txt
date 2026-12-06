@@ -1,0 +1,14 @@
+PrivataPH Offline Demo — Synthetic Paste & UTF-8 TXT Showcase
+Applicant Name (out of scope, untouched): Juan Dela Cruz (Synthetic)
+PCN: 0000-1111-2222-3333
+TIN: 000-111-222
+SSS Number: 0000111122
+PhilHealth PIN (grouped): 00-111111111-2
+Pag-IBIG MID (grouped): 0000-1111-2222
+Mobile Number: +63 900 111 2222
+Unlabeled 12-digit overlap: 000011112222
+PhilHealth PIN: 000011112222
+TIN / Pag-IBIG MID: 000011112222
+Non-BMP offset check: 📄000011112222
+Boundary edge (17 digits, rejected): 99998888777766665
+Label with invalid shape (rejected): TIN: 12345

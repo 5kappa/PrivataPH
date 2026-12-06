@@ -5,19 +5,19 @@ selected Philippine identifier formats. Its educational core constructs and
 explains regular-expression syntax trees, tagged finite automata, and deterministic
 redaction rather than delegating recognition to a platform regex engine.
 
-**Status:** Phase 3B vertical milestone (YAML catalog, formal automata compiler, bounded Mealy redaction controller, decoupled classification resolver, Paste/UTF-8 TXT ingestion, verified non-destructive TXT export, and offline pywebview desktop UI) passes on Windows 11 x64 (`uv 0.13.9`, managed `CPython 3.13.18 x64`, Evergreen WebView2 `158.0.4370.61`). `uv.lock` is verified and Cytoscape.js `3.35.0` and static Noto Sans `2.015` assets are vendored under [assets/vendor/](assets/vendor/ASSETS.md). Production PDF and DOCX adapters/exporters remain scheduled for Phases 4–5.
+**Status:** Phases 0–6 complete and offline-demonstration ready on Windows 11 x64 (`uv 0.13.9`, managed `CPython 3.13.18 x64`, Evergreen WebView2 `158.0.4370.61`, `201 passed` in `pytest`). `uv.lock` is verified and Cytoscape.js `3.35.0` and static Noto Sans `2.015` assets are vendored under [assets/vendor/](assets/vendor/ASSETS.md). Optional PyInstaller portable packaging remains deferred future work under [Decision 026](docs/DECISIONS.md#decision-026-demonstration-first-delivery).
 
 ## Begin development
 
 Start with [the implementation plan](docs/IMPLEMENTATION_PLAN.md#start-here-next-time):
-Phase 3B (Paste/UTF-8 TXT end-to-end vertical milestone) is complete; Phases 4 (PDF) and 5 (DOCX) are next.
+Phases 0–6 (environment lock, UI feasibility, adapter feasibility, formal automata core & Paste/TXT pipeline, production PDF ingestion/export, production DOCX ingestion/export, and Phase 6 hardening, measured limits, and offline demonstration rehearsal) are complete on Windows 11 x64.
 The delivery target is a working app on a prepared demonstration machine;
-portable packaging and installation-free deployment are optional future work.
-The selected target is Windows 11 x64. Verified setup, launch, and test commands are listed below.
+portable packaging and installation-free deployment remain optional future work per Decision 026.
+The selected target is Windows 11 x64. Verified setup, launch, benchmark, and test commands are listed below.
 
-### Tested development environment (Phases 0–3B verified)
+### Tested development environment (Phases 0–6 verified)
 
-- **Target platform verified:** Windows 11 x64 (`AMD64`), Evergreen WebView2 `158.0.4370.61`
+- **Target platform verified:** Windows 11 x64 (`10.0.26300`, `AMD64`), Evergreen WebView2 `158.0.4370.61`
 - **Tooling and runtime:** `uv 0.13.9` and uv-managed standard (non-freethreaded) `CPython 3.13.18 x64`
   - Note: Python `3.13` (PEP 719) is in security-fix status (end-of-life `2029-10`), and `3.13.18` is published as source-only on `python.org`, so Windows x64 binaries are obtained through `uv`'s managed Python distribution.
 - **Reproducible setup commands (Windows PowerShell):**
@@ -36,8 +36,10 @@ The selected target is Windows 11 x64. Verified setup, launch, and test commands
   ```powershell
   .\.venv\Scripts\python.exe -m privataph --self-test
   .\.venv\Scripts\pytest.exe -v
+  .\.venv\Scripts\python.exe spikes/benchmark_phase6_limits.py
   ```
-- **Current scope note:** Phase 3B verifies Paste and UTF-8 `.txt` ingestion, the formal automata compiler and bounded Mealy controller, decoupled classification, review/acknowledgement gates, verified TXT export, and the offline `pywebview` UI. Production PDF/DOCX adapters and PDF export remain pending Phases 4–5.
+- **Supported scope & measured limits:** Supports Paste plain text, strict UTF-8 `.txt`, ordinary upright single-column machine-readable `.pdf`, and narrowed `.docx` (body paragraphs and ordinary non-nested tables), exporting non-destructive verified sanitized `.txt`, regenerated `.pdf`, and regenerated `.docx`. Measured Windows 11 x64 admission limits (`ApplicationLimits`, `is_measured=True`): `5 MiB` max source bytes, `500,000` pasted/extracted characters, `10,000` logical units, `50` PDF pages / `25,000` PDF xref objects, `500` DOCX ZIP members / `15 MiB` expanded XML, `5,000` findings, and `30.0 s` cooperative processing budget (see [TESTING.md](docs/TESTING.md#measurement-record)).
+- **Explicit non-goals & demo kit:** No OCR or scanned-image text extraction, no free-form named-entity recognition (NER), no `.doc`/`.docm` support, and no PyInstaller portable bundle required under Decision 026. Ready-to-run synthetic offline demo fixtures live in [demo_kit/](demo_kit/README.md).
 
 ## Documentation and reading order
 
@@ -102,7 +104,7 @@ retain their licenses and exact version records when added.
 The initial catalog contains PhilSys PCN, BIR TIN, SSS number, PhilHealth PIN,
 Pag-IBIG MID, and Philippine mobile numbers. Supported final inputs are paste,
 UTF-8 TXT, ordinary machine-readable PDF, and narrowed DOCX; outputs are redacted
-TXT and newly generated PDF. Exact scope is in the PRD and catalog.
+TXT, newly generated sanitized PDF, and newly generated sanitized DOCX. Exact scope is in the PRD and catalog.
 
 Every selected format-and-boundary match is masked, even without a label. A match
 is not proof of issuance. PrivataPH supports privacy-preserving preparation; it

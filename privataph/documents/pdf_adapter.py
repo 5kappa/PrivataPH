@@ -40,10 +40,10 @@ PDF_ADAPTER_VERSION = "0.1.0"
 PDF_ADAPTER_NAME = "pdfplumber_pypdf_adapter"
 
 DEFAULT_MAX_PDF_BYTES = 5 * 1024 * 1024
-DEFAULT_MAX_PDF_PAGES = 100
-DEFAULT_MAX_PDF_OBJECTS = 50_000
-DEFAULT_MAX_PDF_CHARS = 1_000_000
-DEFAULT_MAX_PDF_UNITS = 100_000
+DEFAULT_MAX_PDF_PAGES = 50
+DEFAULT_MAX_PDF_OBJECTS = 25_000
+DEFAULT_MAX_PDF_CHARS = 500_000
+DEFAULT_MAX_PDF_UNITS = 10_000
 
 _BULLET_PREFIXES = ("• ", "- ", "* ", "– ", "— ")
 _TEXT_ANNOTATION_SUBTYPES = frozenset({"/Text", "/FreeText", "/Popup", "/Stamp"})
@@ -114,6 +114,8 @@ def _inspect_pypdf_eligibility(
     *,
     max_pages: int,
     max_objects: int,
+    cancel_check: Callable[[], bool] | None = None,
+    deadline_monotonic: float | None = None,
 ) -> tuple[int, tuple[DocumentWarning, ...]]:
     """Run preflight PDF validity, encryption, form, attachment, and rotation checks."""
     if not data or b"%PDF-" not in data[:1024]:
@@ -203,6 +205,13 @@ def _inspect_pypdf_eligibility(
 
     annotation_warning_pages: list[int] = []
     for page_idx, page in enumerate(pages):
+        if cancel_check is not None and cancel_check():
+            raise DocumentImportCancelledError("Operation cancelled.")
+        if deadline_monotonic is not None and time.monotonic() > deadline_monotonic:
+            raise DocumentImportError(
+                "PROCESSING_TIMEOUT",
+                "PDF processing exceeded the configured time budget.",
+            )
         try:
             rotation = int(page.get("/Rotate", 0) or 0) % 360
         except Exception:
@@ -651,6 +660,8 @@ def import_pdf_bytes(
         data,
         max_pages=max_pages,
         max_objects=max_objects,
+        cancel_check=cancel_check,
+        deadline_monotonic=deadline_monotonic,
     )
 
     units: list[TextUnit] = []
@@ -684,76 +695,81 @@ def import_pdf_bytes(
                         "PDF processing exceeded the configured time budget.",
                     )
 
-                chars = page.chars
-                images = page.images
-                non_ws_chars = [
-                    ch for ch in chars if not str(ch.get("text", "")).isspace()
-                ]
-                if any(not _is_upright_horizontal_char(ch) for ch in non_ws_chars):
-                    raise DocumentImportError(
-                        "PDF_ROTATED_UNSUPPORTED",
-                        "PDF files containing rotated or non-upright text are outside the supported extraction contract.",
-                    )
+                try:
+                    chars = page.chars
+                    images = page.images
+                    non_ws_chars = [
+                        ch for ch in chars if not str(ch.get("text", "")).isspace()
+                    ]
+                    if any(not _is_upright_horizontal_char(ch) for ch in non_ws_chars):
+                        raise DocumentImportError(
+                            "PDF_ROTATED_UNSUPPORTED",
+                            "PDF files containing rotated or non-upright text are outside the supported extraction contract.",
+                        )
 
-                total_non_ws_chars += len(non_ws_chars)
-                total_images += len(images)
+                    total_non_ws_chars += len(non_ws_chars)
+                    total_images += len(images)
 
-                if len(non_ws_chars) == 0:
+                    if len(non_ws_chars) == 0:
+                        if len(images) > 0:
+                            image_only_pages.append(page_idx)
+                        continue
+
                     if len(images) > 0:
-                        image_only_pages.append(page_idx)
-                    continue
+                        pages_with_images_and_text.append(page_idx)
 
-                if len(images) > 0:
-                    pages_with_images_and_text.append(page_idx)
+                    if _detect_multi_column_page(page, geometry):
+                        raise DocumentImportError(
+                            "PDF_UNCERTAIN_READING_ORDER",
+                            "Multi-column or uncertain reading-order PDF layout detected; only ordinary single-column linear PDFs are supported.",
+                        )
 
-                if _detect_multi_column_page(page, geometry):
-                    raise DocumentImportError(
-                        "PDF_UNCERTAIN_READING_ORDER",
-                        "Multi-column or uncertain reading-order PDF layout detected; only ordinary single-column linear PDFs are supported.",
+                    page_lines = _extract_page_lines(page, page_idx, geometry)
+                    if not page_lines:
+                        continue
+
+                    page_units, page_warnings = _build_page_units(
+                        page_lines,
+                        page_idx,
+                        float(page.width),
+                        geometry,
                     )
+                    warnings.extend(page_warnings)
 
-                page_lines = _extract_page_lines(page, page_idx, geometry)
-                if not page_lines:
-                    continue
-
-                page_units, page_warnings = _build_page_units(
-                    page_lines,
-                    page_idx,
-                    float(page.width),
-                    geometry,
-                )
-                warnings.extend(page_warnings)
-
-                for unit in page_units:
-                    if len(units) + 1 > max_units:
-                        raise DocumentImportError(
-                            "TOO_MANY_UNITS",
-                            f"PDF exceeds the maximum admitted logical unit limit ({max_units:,} units).",
-                        )
-                    total_chars_accum += len(unit.text)
-                    if total_chars_accum > max_chars:
-                        raise DocumentImportError(
-                            "INPUT_TOO_LARGE",
-                            f"PDF extracted text exceeds the maximum admitted character limit ({max_chars:,} characters).",
-                        )
-
-                    if last_unit_id is not None:
-                        bkind = (
-                            BoundaryKind.PAGE_BREAK
-                            if last_unit_page != page_idx
-                            else BoundaryKind.PARAGRAPH_BREAK
-                        )
-                        boundaries.append(
-                            StructuralBoundary(
-                                after_unit_id=last_unit_id,
-                                before_unit_id=unit.unit_id,
-                                kind=bkind,
+                    for unit in page_units:
+                        if len(units) + 1 > max_units:
+                            raise DocumentImportError(
+                                "TOO_MANY_UNITS",
+                                f"PDF exceeds the maximum admitted logical unit limit ({max_units:,} units).",
                             )
-                        )
+                        total_chars_accum += len(unit.text)
+                        if total_chars_accum > max_chars:
+                            raise DocumentImportError(
+                                "INPUT_TOO_LARGE",
+                                f"PDF extracted text exceeds the maximum admitted character limit ({max_chars:,} characters).",
+                            )
 
-                    units.append(unit)
-                    last_unit_id = unit.unit_id
-                    last_unit_page = page_idx
+                        if last_unit_id is not None:
+                            bkind = (
+                                BoundaryKind.PAGE_BREAK
+                                if last_unit_page != page_idx
+                                else BoundaryKind.PARAGRAPH_BREAK
+                            )
+                            boundaries.append(
+                                StructuralBoundary(
+                                    after_unit_id=last_unit_id,
+                                    before_unit_id=unit.unit_id,
+                                    kind=bkind,
+                                )
+                            )
+
+                        units.append(unit)
+                        last_unit_id = unit.unit_id
+                        last_unit_page = page_idx
+                finally:
+                    flush = getattr(page, "flush_cache", None)
+                    if callable(flush):
+                        flush()
     except (DocumentImportError, DocumentImportCancelledError):
         raise
     except Exception as exc:

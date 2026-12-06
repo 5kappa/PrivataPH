@@ -34,7 +34,7 @@ from privataph.engine.models import (
 from privataph.engine.resolver import resolve_finding
 
 DEFAULT_MAX_TRACE_EVENTS = 1_000
-DEFAULT_MAX_FINDINGS = 50_000
+DEFAULT_MAX_FINDINGS = 5_000
 
 
 class EngineCancelledError(RuntimeError):

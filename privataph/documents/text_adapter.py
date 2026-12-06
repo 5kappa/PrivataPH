@@ -6,11 +6,14 @@ Zero dependency on Python's `re` or `regex` modules.
 from __future__ import annotations
 
 from pathlib import Path
+import time
+from typing import Callable
 
 from privataph.documents.models import (
     AnchorPrecision,
     BoundaryKind,
     DocumentFormat,
+    DocumentImportCancelledError,
     DocumentImportError,
     DocumentWarning,
     NormalizedDocument,
@@ -23,8 +26,8 @@ from privataph.documents.models import (
 
 TEXT_ADAPTER_VERSION = "0.1.0"
 DEFAULT_MAX_SOURCE_BYTES = 5 * 1024 * 1024
-DEFAULT_MAX_PASTE_CHARS = 1_000_000
-DEFAULT_MAX_UNITS = 100_000
+DEFAULT_MAX_PASTE_CHARS = 500_000
+DEFAULT_MAX_UNITS = 10_000
 
 _UTF8_BOM = b"\xef\xbb\xbf"
 
@@ -32,6 +35,19 @@ _UTF8_BOM = b"\xef\xbb\xbf"
 def normalize_line_endings(raw_text: str) -> str:
     """Normalize CRLF and CR to LF without altering other characters or Unicode forms."""
     return raw_text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _check_text_budget(
+    cancel_check: Callable[[], bool] | None,
+    deadline_monotonic: float | None,
+) -> None:
+    if cancel_check is not None and cancel_check():
+        raise DocumentImportCancelledError("Operation cancelled.")
+    if deadline_monotonic is not None and time.monotonic() > deadline_monotonic:
+        raise DocumentImportError(
+            "PROCESSING_TIMEOUT",
+            "Text processing exceeded the configured time budget.",
+        )
 
 
 def _build_text_document(
@@ -42,8 +58,11 @@ def _build_text_document(
     adapter_name: str,
     max_chars: int,
     max_units: int,
+    cancel_check: Callable[[], bool] | None = None,
+    deadline_monotonic: float | None = None,
     extra_warnings: tuple[DocumentWarning, ...] = (),
 ) -> NormalizedDocument:
+    _check_text_budget(cancel_check, deadline_monotonic)
     normalized = normalize_line_endings(raw_text)
     if len(normalized) > max_chars:
         raise DocumentImportError(
@@ -61,6 +80,8 @@ def _build_text_document(
     units: list[TextUnit] = []
     boundaries: list[StructuralBoundary] = []
     for idx, line in enumerate(lines):
+        if (idx & 0x3FF) == 0:
+            _check_text_budget(cancel_check, deadline_monotonic)
         unit_id = f"u{idx}"
         anchor = SourceAnchor(
             precision=AnchorPrecision.EXACT,
@@ -113,6 +134,8 @@ def import_paste_text(
     generation: int = 1,
     max_chars: int = DEFAULT_MAX_PASTE_CHARS,
     max_units: int = DEFAULT_MAX_UNITS,
+    cancel_check: Callable[[], bool] | None = None,
+    deadline_monotonic: float | None = None,
     extra_warnings: tuple[DocumentWarning, ...] = (),
 ) -> NormalizedDocument:
     """Normalize pasted plain text into an immutable NormalizedDocument."""
@@ -133,6 +156,8 @@ def import_paste_text(
         adapter_name="paste_text_adapter",
         max_chars=max_chars,
         max_units=max_units,
+        cancel_check=cancel_check,
+        deadline_monotonic=deadline_monotonic,
         extra_warnings=extra_warnings,
     )
 
@@ -144,6 +169,8 @@ def import_txt_bytes(
     max_bytes: int = DEFAULT_MAX_SOURCE_BYTES,
     max_chars: int = DEFAULT_MAX_PASTE_CHARS,
     max_units: int = DEFAULT_MAX_UNITS,
+    cancel_check: Callable[[], bool] | None = None,
+    deadline_monotonic: float | None = None,
     extra_warnings: tuple[DocumentWarning, ...] = (),
 ) -> NormalizedDocument:
     """Decode strict UTF-8 TXT bytes (stripping optional leading BOM) into NormalizedDocument."""
@@ -152,6 +179,7 @@ def import_txt_bytes(
             "INVALID_INPUT_TYPE",
             "TXT adapter requires raw byte input.",
         )
+    _check_text_budget(cancel_check, deadline_monotonic)
     data = bytes(raw_bytes)
     if len(data) > max_bytes:
         raise DocumentImportError(
@@ -175,6 +203,8 @@ def import_txt_bytes(
         adapter_name="utf8_txt_adapter",
         max_chars=max_chars,
         max_units=max_units,
+        cancel_check=cancel_check,
+        deadline_monotonic=deadline_monotonic,
         extra_warnings=extra_warnings,
     )
 
@@ -186,6 +216,8 @@ def import_txt_file(
     max_bytes: int = DEFAULT_MAX_SOURCE_BYTES,
     max_chars: int = DEFAULT_MAX_PASTE_CHARS,
     max_units: int = DEFAULT_MAX_UNITS,
+    cancel_check: Callable[[], bool] | None = None,
+    deadline_monotonic: float | None = None,
     extra_warnings: tuple[DocumentWarning, ...] = (),
 ) -> NormalizedDocument:
     """Read a user-selected UTF-8 TXT file read-only without modifying it."""
@@ -233,5 +265,7 @@ def import_txt_file(
         max_bytes=max_bytes,
         max_chars=max_chars,
         max_units=max_units,
+        cancel_check=cancel_check,
+        deadline_monotonic=deadline_monotonic,
         extra_warnings=extra_warnings,
     )

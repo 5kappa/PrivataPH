@@ -1,0 +1,91 @@
+{
+  "01_paste_and_txt_showcase": {
+    "filename": "01_paste_and_txt_showcase.txt",
+    "expected_unit_count": 15,
+    "expected_finding_count": 10,
+    "expected_classifications": [
+      "PHILSYS_PCN",
+      "BIR_TIN",
+      "SSS_NUMBER",
+      "PHILHEALTH_PIN",
+      "PAGIBIG_MID",
+      "PH_MOBILE",
+      "OVERLAPPING_FORMATS",
+      "PHILHEALTH_PIN",
+      "OVERLAPPING_FORMATS",
+      "OVERLAPPING_FORMATS"
+    ],
+    "expected_untouched_substrings": [
+      "Juan Dela Cruz (Synthetic)",
+      "99998888777766665",
+      "TIN: 12345"
+    ],
+    "forbidden_substrings": [
+      "0000-1111-2222-3333",
+      "000-111-222",
+      "0000111122",
+      "00-111111111-2",
+      "0000-1111-2222",
+      "+63 900 111 2222",
+      "000011112222"
+    ]
+  },
+  "02_ordinary_text_document": {
+    "filename": "02_ordinary_text_document.pdf",
+    "expected_page_count": 2,
+    "expected_unit_count": 9,
+    "expected_soft_join_count": 1,
+    "expected_finding_count": 5,
+    "expected_classifications": [
+      "BIR_TIN",
+      "OVERLAPPING_FORMATS",
+      "PH_MOBILE",
+      "PHILSYS_PCN",
+      "SSS_NUMBER"
+    ],
+    "expected_untouched_substrings": [
+      "Maria Clara (Sample)",
+      "123456",
+      "7890"
+    ],
+    "forbidden_substrings": [
+      "000-111-222",
+      "000011112222",
+      "0900 111 2222",
+      "0000-1111-2222-3333",
+      "0000111122"
+    ]
+  },
+  "03_ineligible_scanned_image_only": {
+    "filename": "03_ineligible_scanned_image_only.pdf",
+    "expected_error_code": "PDF_IMAGE_ONLY"
+  },
+  "04_ordinary_split_runs_and_table": {
+    "filename": "04_ordinary_split_runs_and_table.docx",
+    "expected_unit_count": 13,
+    "expected_table_cell_count": 9,
+    "expected_relationship_count": 5,
+    "expected_finding_count": 6,
+    "expected_classifications": [
+      "BIR_TIN",
+      "PHILSYS_PCN",
+      "BIR_TIN",
+      "PAGIBIG_MID",
+      "PHILHEALTH_PIN",
+      "CONTEXT_REQUIRED"
+    ],
+    "expected_untouched_substrings": [
+      "12345",
+      "67890",
+      "Synthetic Row"
+    ],
+    "forbidden_substrings": [
+      "000-111-222",
+      "0000-1111-2222-3333",
+      "000011112222",
+      "111122223333",
+      "222233334444",
+      "3333444455"
+    ]
+  }
+}

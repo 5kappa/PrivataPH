@@ -1,25 +1,35 @@
 # PrivataPH Implementation Plan
 
 - **Updated:** 2026-12-06
-- **Status:** Phases 0–5 complete on Windows 11 x64 (`uv.lock` verified); Phase 6 demonstration rehearsal and measured hardware admission limits remain pending.
+- **Status:** Phases 0–6 complete and offline-demonstration ready on Windows 11 x64 (`uv.lock` verified, `201 passed` in `pytest`, `--self-test` `"ok": true`); optional portable packaging remains deferred per Decision 026.
 
 ## Start here next time
 
-Phases 0–5 (environment lock, desktop UI feasibility, adapter/dependency feasibility,
-Phase 3 formal automata core / Paste & TXT vertical milestone, Phase 4 production
-PDF ingestion & sanitized PDF export, and Phase 5 production DOCX ingestion &
-sanitized DOCX export) are complete and verified on Windows 11 x64.
+Phases 0–6 (environment lock, desktop UI feasibility, adapter/dependency feasibility,
+formal automata core & Paste/TXT vertical milestone, production PDF ingestion/export,
+production DOCX ingestion/export, and Phase 6 hardening, measured limits, and offline
+demonstration rehearsal) are complete and verified on Windows 11 x64.
 
-### Next task: Phase 6 — Demonstration rehearsal & measured limits
+### Current milestone status: Offline Demonstration Ready (Phases 0–6 Verified)
 
-**Question:** Do all supported formats (Paste, UTF-8 TXT, machine-readable PDF, and
-ordinary DOCX), cancellation/failure/replacement flows, measured hardware admission
-and peak-memory limits, and offline operation pass end-to-end on the prepared
-Windows 11 x64 demonstration machine?
+- **Launch offline desktop app:** `.\.venv\Scripts\python.exe -m privataph`
+- **Verify automated live WebView2 check:** `.\.venv\Scripts\python.exe -m privataph --self-test`
+- **Verify full test suite:** `.\.venv\Scripts\pytest.exe -v` (`201 passed`)
+- **Synthetic offline demo fixtures:** [demo_kit/README.md](../demo_kit/README.md) (`01_paste_and_txt_showcase.txt`, `02_ordinary_text_document.pdf`, `03_ineligible_scanned_image_only.pdf`, `04_ordinary_split_runs_and_table.docx`)
+- **Optional future work (not required by Decision 026):** PyInstaller one-folder packaging and installation-free clean-machine distribution.
 
-**Prerequisites:** Read [TESTING.md](TESTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md#4-limits-and-responsiveness),
-and sync the locked environment from the repository root (`uv sync --locked`, or
-`uvx --from uv==0.13.9 uv sync --locked`).
+### Phase 6 verification record (2026-12-06)
+
+- **Measured hardware admission & memory limits (`privataph/application/limits.py`, `spikes/benchmark_phase6_limits.py`):**
+  - Recorded on Windows 11 Home 64-bit (`10.0.26300`, AMD64), AMD Ryzen AI 7 350 (`8 cores / 16 logical`), `15.29 GiB` RAM, `CPython 3.13.18 x64`, `uv 0.13.9`, Evergreen WebView2 `158.0.4370.61`, `uv.lock` SHA-256 `3c4eddf81d20cf796fc71906ded0c734d9bb9b2d5a98ad9b8dc7623f17366688` (full table in [TESTING.md](TESTING.md#measurement-record)).
+  - Added per-page `page.flush_cache()` cleanup in `privataph/documents/pdf_adapter.py`, cooperative cancellation & deadline checks in `_inspect_pypdf_eligibility` and `privataph/documents/text_adapter.py`, and fixed `PrivataPHService._run_analysis_job` `finally` cleanup so cancelled background jobs transition cleanly `CANCELLING -> IDLE` without getting stuck.
+  - Promoted `ApplicationLimits.is_measured = True` with measured bounds: `max_source_bytes = 5 MiB`, `max_paste_chars = 500,000`, `max_extracted_chars = 500,000`, `max_units = 10,000`, `max_pdf_pages = 50`, `max_pdf_objects = 25,000`, `max_docx_zip_members = 500`, `max_docx_expanded_bytes = 15 MiB`, `max_findings = 5,000`, `max_processing_seconds = 30.0`.
+  - At-limit isolated-process benchmarks stayed well under ceiling: `500,000`-char TXT analyzed in `897.8 ms` (`80.33 MiB` peak RSS); `50`-page A4 PDF analyzed in `1,630.8 ms`, exported/verified in `365.5 ms` (`192.93 MiB` peak RSS); `5,000`-paragraph DOCX analyzed in `1,025.9 ms`, exported/verified in `766.8 ms` (`102.38 MiB` peak RSS); `10,000`-unit DOCX analyzed in `1,432.1 ms` (`119.79 MiB` peak RSS); mid-flight `50`-page PDF cancellation reached `IDLE` in `25.8 ms`.
+- **Security, privacy & core invariant audit (`tests/test_phase6_hardening_and_demo.py`, `tests/test_phase3b_bridge_and_ui.py`):**
+  - Verified zero `re`/`regex` imports across every module in `privataph/`, zero external URLs or network fetch APIs in `privataph/ui/assets/`, `http_server_is_none == True`, exact 11 allowlisted `PrivataPHBridge` methods, `storage_status == "opaque_origin_blocked"`, DOM wipe on close/exit (`dom_wiped_after_close == True`), automatic WebView2 temp profile cleanup (`profile_dir_exists_after_exit == False`), and intact interactive window surfacing (`WM_CLOSE` & `SIGINT`).
+- **Self-contained synthetic offline demo kit & rehearsal (`demo_kit/`, `spikes/generate_phase6_demo_kit.py`):**
+  - Created strictly synthetic fixtures covering Paste/TXT (`01_paste_and_txt_showcase.txt` with overlapping 12-digit IDs, boundary edges, and non-BMP emoji), ordinary 2-page PDF (`02_ordinary_text_document.pdf`), ineligible scanned PDF (`03_ineligible_scanned_image_only.pdf` -> `PDF_IMAGE_ONLY`), and ordinary split-run/table DOCX (`04_ordinary_split_runs_and_table.docx`), verified end-to-end against `demo_kit/expectations.json`.
+- **Verification gate results (2026-12-06):** `.\.venv\Scripts\pytest.exe -v` (`201 passed`), `.\.venv\Scripts\python.exe -m privataph --self-test` (`"ok": true`), `uvx --from uv==0.13.9 uv lock --check` (exit `0`).
 
 ### Phase 5 verification record (2026-12-06)
 
@@ -33,7 +43,7 @@ and sync the locked environment from the repository root (`uv sync --locked`, or
   - Preserved the exact 11 allowlisted `PrivataPHBridge` methods (`open_file` accepts `"all" | "txt" | "pdf" | "docx"`, `export` accepts `"txt" | "pdf" | "docx"`, `.doc`/`.docm` rejected with `UNSUPPORTED_FORMAT`), wired `Open DOCX…` and `Export Sanitized DOCX…` behind the mandatory review and warning-acknowledgement gate, and displays `[split-runs]`/`table_cell` container anchors and adjacent-label summary counts cleanly with session-switch and `Close Document` state clearing.
 - **Verified synthetic corpus & tests (`tests/fixtures/phase5_docx/`, `tests/test_phase5_docx_pipeline.py`):**
   - Verified split-run TIN/PCN/overlapping 12-digit IDs, non-BMP emoji UTF-16 offset mapping, `ADJACENT_TABLE_LABEL` disambiguation vs non-adjacent 3-column rejection, hard `<w:br/>` boundary preservation, all rejection/warning gates, raw-XML zero-leak checks across every exported `.docx` ZIP member, roundtrip re-scan (`findings == ()`), and cross-format TXT/PDF/DOCX exports.
-- **Still unverified (pending Phase 6):** Measured hardware admission/memory limits (`ApplicationLimits.is_measured` remains `False` with provisional bounds) and offline end-to-end demonstration rehearsal.
+- **Verified (Phases 0–6):** Measured hardware admission/memory limits (`ApplicationLimits.is_measured = True`) and offline end-to-end demonstration rehearsal completed in Phase 6; optional PyInstaller portable packaging remains deferred per Decision 026.
 
 ### Phase 4 verification record (2026-12-06)
 
@@ -111,20 +121,20 @@ bundle or completion of every display feature before formal-core development.
 | 3. First vertical milestone | Catalog, full automata compiler, scanner, resolver, review, bounded educational views, paste/TXT input, TXT export. | **Done (2026-12-06):** Verified bundled `patterns.yaml` v1.0.1, zero `re`/`regex` core imports, exact NFA/DFA & minimized-DFA equivalence, Hypothesis differential parity vs two-pass oracle, review/warning gates, TXT pipeline, and live WebView2 `--self-test` & WM_CLOSE/SIGINT cleanup. |
 | 4. PDF milestone | Ordinary justified-order PDF ingestion, anchors/warnings, regenerated PDF output. | **Done (2026-12-06):** Verified `pdf_adapter.py` (`pypdf 7.1.1` + `pdfplumber 0.11.11`), calibrated `PdfGeometryConfig` visual-wrap/multi-column thresholds across `tests/fixtures/phase4_pdf/`, `pdf_exporter.py` (`reportlab 5.1.0` + `Noto Sans 2.015`) roundtrip & rescan verification, UI/bridge integration, and `test_phase4_pdf_pipeline.py`. |
 | 5. DOCX milestone | Body paragraphs and ordinary non-nested tables, including adjacent label/value context. | **Done (2026-12-06):** Verified `docx_adapter.py` (`docx2python 3.7.2` + entity-safe `lxml 6.1.3`), split-run `SoftJoin` & `ADJACENT_TABLE_LABEL` extraction, `docx_exporter.py` raw-XML & roundtrip rescan verification, UI/bridge integration, and `test_phase5_docx_pipeline.py` across `tests/fixtures/phase5_docx/`. |
-| 6. Demonstration rehearsal | Working app on the prepared machine, documented setup/launch, locked dependencies, local assets/licenses, and synthetic demonstration fixtures. | One complete workflow per accepted format, selected cancellation/failure/replacement flows, measured admission limits, privacy and destination checks, and offline document processing. |
+| 6. Demonstration rehearsal | Working app on the prepared machine, documented setup/launch, locked dependencies, local assets/licenses, and synthetic demonstration fixtures. | **Done (2026-12-06):** Measured admission limits (`is_measured=True`) via `spikes/benchmark_phase6_limits.py`, security/privacy invariant audit, synthetic `demo_kit/` offline rehearsal (`test_phase6_hardening_and_demo.py`), `201 passed` in `pytest`, `--self-test` `"ok": true`, and `uv lock --check` exit `0`. |
 
 The first formal implementation milestone is paste/TXT; PDF and DOCX remain
 required final formats. Feasibility checks happen early to reveal library and
 UI and adapter problems before the formal core is tied to them. Portable packaging
 is optional future work and does not gate any phase above.
 
-## Demonstration evidence still to establish
+## Demonstration evidence established (Phases 0–6)
 
-- Passing dependency lock and tested Python/toolchain versions.
-- Installed WebView2 version, actual demonstration machine configuration,
-  verified setup/launch instructions, and local third-party asset/license versions.
-- Admission limits and memory/responsiveness evidence on recorded hardware.
-- Production DOCX workflow and demonstration offline/privacy/workflow rehearsal under [TESTING.md](TESTING.md).
+- Passing dependency lock (`uv lock --check` exit `0`) and tested Python/toolchain versions (`uv 0.13.9`, `CPython 3.13.18 x64`).
+- Installed Evergreen WebView2 `158.0.4370.61`, recorded Windows 11 x64 hardware profile, verified setup/launch instructions (`.\.venv\Scripts\python.exe -m privataph`), and vendored local assets/licenses (`Cytoscape.js 3.35.0`, `Noto Sans 2.015`).
+- Measured admission limits and isolated-process latency/peak-RSS evidence on recorded hardware ([TESTING.md](TESTING.md#measurement-record)).
+- Production Paste, TXT, PDF, and DOCX workflows and automated offline/privacy/cancellation/demo-kit rehearsal (`tests/test_phase6_hardening_and_demo.py`, `201 passed`).
+- Optional future work (deferred under Decision 026): PyInstaller portable packaging and installation-free clean-machine bundle.
 
 Limits and detailed format acceptance measurements are final demonstration gates, not reasons
 to postpone every formal-core task. Apply conservative development bounds without

@@ -1,8 +1,7 @@
 """Configurable admission and educational display limits for PrivataPH.
 
-Note: Numeric processing limits below are conservative provisional development
-bounds (`is_measured=False`) until Phase 4–6 hardware benchmarks record measured
-supported capacities.
+Numeric processing limits below reflect measured Windows 11 x64 (`CPython 3.13.18`)
+admission bounds recorded in `docs/TESTING.md`.
 """
 
 from __future__ import annotations
@@ -14,16 +13,16 @@ from dataclasses import dataclass
 class ApplicationLimits:
     """Preflight admission bounds, cooperative budgets, and display caps."""
 
-    is_measured: bool = False
+    is_measured: bool = True
     max_source_bytes: int = 5 * 1024 * 1024
-    max_paste_chars: int = 1_000_000
-    max_extracted_chars: int = 1_000_000
-    max_units: int = 100_000
-    max_pdf_pages: int = 100
-    max_pdf_objects: int = 50_000
+    max_paste_chars: int = 500_000
+    max_extracted_chars: int = 500_000
+    max_units: int = 10_000
+    max_pdf_pages: int = 50
+    max_pdf_objects: int = 25_000
     max_docx_zip_members: int = 500
-    max_docx_expanded_bytes: int = 25 * 1024 * 1024
-    max_findings: int = 50_000
+    max_docx_expanded_bytes: int = 15 * 1024 * 1024
+    max_findings: int = 5_000
     max_processing_seconds: float = 30.0
     max_diagram_states: int = 150
     max_diagram_edges: int = 450

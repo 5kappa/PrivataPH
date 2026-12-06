@@ -1,13 +1,13 @@
 # PrivataPH Architecture
 
 - **Document version:** 1.1.0
-- **Updated:** 2026-12-06; delivery revised under Decision 026
-- **Status:** Selected for implementation; compatibility, extraction, and demonstration validation pending
-- **Purpose:** Describe the accepted design and implementation selections. No application modules exist yet.
+- **Updated:** 2026-12-06; Phases 0–6 implemented and verified under Decision 026
+- **Status:** Implemented and verified on Windows 11 x64 (`uv.lock` verified, measured `ApplicationLimits` active)
+- **Purpose:** Describe the implemented architecture, module/bridge contracts, runtime stack, and measured operational limits.
 
 The [PRD](PRD.md) owns product requirements and privacy obligations, and the [pattern catalog](PATTERN_CATALOG.md) owns identifier languages and policies. This document presents the current technical design; the [decision log](DECISIONS.md) preserves rationale and supersession history. It does not expand document coverage or change Decision 025: mask every selected format-and-boundary match, preserve all matching types, and use labels only to refine classification.
 
-These choices are engineering judgments based on the documented requirements and the primary sources linked below. They are not benchmark results or a tested dependency lock. No packages or application code were installed or created when writing this document.
+Implementation choices, dependency versions (`uv.lock`), and measured admission limits recorded in [TESTING.md](TESTING.md#measurement-record) are verified on Windows 11 x64 (`CPython 3.13.18`, Evergreen WebView2 `158.0.4370.61`).
 
 ## 1. Selection summary
 
@@ -58,7 +58,7 @@ Cytoscape renders graph data produced by Python. It does not construct the acade
 
 Use the selected `pyproject.toml` / `uv.lock` approach. Phase 0 created minimal `pyproject.toml`, `.python-version`, and a **provisional** `uv.lock` verified on Windows 11 x64 using **uv 0.13.9** and uv-managed **CPython 3.13.18 x64** (standard non-freethreaded build). Python `3.13` (PEP 719) is in `security` status (end-of-life `2029-10`), and `3.13.18` is source-only on the official [release index](https://www.python.org/downloads/source/), so Windows x64 binaries are obtained through uv's managed Python distribution. See the [version-status page](https://devguide.python.org/versions/) and [Phase 0 verification record](IMPLEMENTATION_PLAN.md#phase-0-verification-record-2026-12-06) for exact resolved versions.
 
-The following candidate pins were resolved in Phase 0 and verified against the Phase 1 desktop UI and Phase 2 synthetic TXT/PDF/DOCX/ReportLab feasibility probes on Windows 11 x64 (Evergreen WebView2 `158.0.4370.61`, `CPython 3.13.18`), promoting `uv.lock` from provisional to a verified lock for Phases 0–2. Vendored `Cytoscape.js 3.35.0` and static `Noto Sans 2.015` Regular/Bold TTF files (with licenses) are stored under `assets/vendor/`. Production formal-core, full adapter/exporter, and demonstration validation remain pending (Phases 3–6).
+The following pins were resolved in Phase 0 and verified across Phases 0–6 on Windows 11 x64 (Evergreen WebView2 `158.0.4370.61`, `CPython 3.13.18 x64`, `uv.lock` SHA-256 `3c4eddf81d20cf796fc71906ded0c734d9bb9b2d5a98ad9b8dc7623f17366688`). Vendored `Cytoscape.js 3.35.0` and static `Noto Sans 2.015` Regular/Bold TTF files (with licenses) are stored under `assets/vendor/`.
 
 | Package or asset | Candidate pin | Role / source |
 | --- | --- | --- |
@@ -95,20 +95,17 @@ Always return `shown_count`, `truncated`, and `total_count` when cheaply availab
 
 ### Processing limits
 
-Follow the accepted measurement-first policy rather than inventing safe numeric capacities. Select **preflight admission checks plus cooperative runtime checks**, with all configured values kept in one application limits record. Before the final demonstration, fill and validate every field below for the supported demonstration profile:
+Preflight admission checks and cooperative runtime checkpoints are configured in `ApplicationLimits` (`privataph/application/limits.py`, `is_measured=True`) and benchmarked in [TESTING.md](TESTING.md#measurement-record) on Windows 11 x64 (`CPython 3.13.18`, `15.29 GiB` RAM, Ryzen AI 7 350):
 
-| Limit to establish | Enforcement point |
-| --- | --- |
-| Source bytes and pasted-text length | Before parsing or submitting a document. |
-| DOCX ZIP member count and total expanded bytes | Before XML parsing, with bounded reads as well as metadata checks. |
-| PDF page count, expanded content, and structural-object count | At eligibility inspection and supported parser checkpoints. |
-| Extracted Unicode code points, logical units, and findings | While building results; exceeding the limit rejects the operation rather than truncating content. |
-| Per-operation processing budget | Monotonic elapsed-time checks between units/pages and during the application's own loops. |
-| Memory-use target | Measure peak resident memory for representative and boundary fixtures; reduce admission limits until the tested profile stays within the target hardware budget. |
+| Limit field | Measured bound | Enforcement point & measured peak |
+| --- | --- | --- |
+| `max_source_bytes` / `max_paste_chars` | `5 MiB` (`5,242,880 B`) / `500,000` chars | Preflight before parsing/submitting (`0.12–0.13 ms` rejection; `500k` TXT `897.8 ms`, `80.33 MiB` peak RSS). |
+| `max_docx_zip_members` / `max_docx_expanded_bytes` | `500` members / `15 MiB` (`15,728,640 B`) | Preflight ZIP header & bounded streaming read (`13.82–15.12 ms` rejection). |
+| `max_pdf_pages` / `max_pdf_objects` | `50` pages / `25,000` xref objects | `pypdf` eligibility inspection (`50`p PDF `1,630.8 ms`, `192.93 MiB` peak RSS with `page.flush_cache()`). |
+| `max_extracted_chars` / `max_units` / `max_findings` | `500,000` chars / `10,000` units / `5,000` findings | Adapter & engine loops; exceeding any cap rejects visibly without partial results (`10k`-unit DOCX `1,432.1 ms`, `119.79 MiB` peak RSS). |
+| `max_processing_seconds` | `30.0 s` | Monotonic deadline checks at adapter checkpoints and every 1,024 DFA steps. |
 
-The benchmark question is: **what admission limits keep the supported fixture profile responsive and within memory on the evaluator's machine?** Record OS, CPU/RAM, Python version, lock revision, fixture identity, input/expanded sizes, elapsed time, and peak memory. Test each limit and just beyond it. Compare one meaningful variable at a time. Different document producers and compression ratios are possible confounders.
-
-An in-process thread cannot safely interrupt every third-party parser call or impose a hard process-memory ceiling. Timeouts and cancellation therefore take effect at cooperative checkpoints; the UI must say when cancellation is pending. Do not describe them as parser isolation or guaranteed hard termination. If ordinary supported fixtures require that guarantee to remain usable, revisit the worker-process boundary using measured evidence before the final demonstration.
+Note: An in-process thread cannot interrupt a single third-party library call mid-execution, so cancellation and timeouts remain cooperative at page, unit, and 1,024-step checkpoints (`25.8 ms` measured cancel-to-`IDLE` turnaround on a 50-page PDF).
 
 Use one executor worker and one active operation. Poll bounded operation status every 250 ms while busy. Cancel sets an event and invalidates the session generation; late results are discarded. Permit another operation only after the old worker has finished cleanup. Recheck cancellation, review state, and session identity immediately before publishing output. The standard library supplies the [executor](https://docs.python.org/3/library/concurrent.futures.html#threadpoolexecutor); cancellation of a running call remains cooperative.
 
@@ -155,6 +152,8 @@ Generate PDF with the summary's A4/font settings. Flow paragraphs and ordinary t
 
 Bundle the static Noto Sans Regular/Bold files and their OFL notice. Check font coverage for every non-whitespace character before generation. A missing glyph or unsupported script-rendering requirement must block PDF export with an explanation; never replace text silently with a box or question mark. TXT remains available. A Unicode-capable font does not imply support for every script.
 
+Generate DOCX from validated `SanitizedDocument` only (`privataph/exporters/docx_exporter.py`), building a fresh minimal OOXML package with zero source metadata, annotations, revisions, headers, or embedded attachments, and verifying well-formed XML, `docx2python` non-whitespace parity, and zero actionable rescan hits before atomic publication.
+
 For verification, compare TXT exactly with expected serialized sanitized text. For PDF, extract text with `pypdf`, normalize line endings, remove Unicode whitespace from both expected and extracted text, and require the resulting code-point sequences to be identical. Do not case-fold, strip punctuation, normalize digits, or discard arbitrary control characters. Then rescan the extracted text with the same generated recognizer and require no actionable identifiers. Whitespace-insensitive comparison verifies content sequence only; fixture checks separately verify readable paragraphs, tables, and pagination. Keep temporary output, human review, destination safety, and atomic publication from Decision 016.
 
 ## 7. Bridge operations
@@ -181,7 +180,7 @@ Mutating operation requests return an accepted generation/state promptly; long w
 
 The application is a layered modular monolith: one Python application process
 with a bundled web interface. Dependencies point toward a UI-independent core.
-These are logical module boundaries, not a claim that source directories exist.
+The logical package boundaries below are implemented under `privataph/`.
 
 | Module | Responsibility | Dependency boundary |
 | --- | --- | --- |
@@ -292,5 +291,5 @@ and installation-free launch are not required. Revisit packaging only if a
 course deliverable or later distribution need requires it. This supersedes
 the delivery constraints described in the older decisions under
 [Decision 026](DECISIONS.md#decision-026-demonstration-first-delivery).
-The demonstration checks are in [TESTING.md](TESTING.md), and their order is in
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). No application setup exists yet.
+The demonstration checks are in [TESTING.md](TESTING.md), and phase completion evidence is recorded in
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Setup and launch instructions (`.\.venv\Scripts\python.exe -m privataph`) are verified on Windows 11 x64.
