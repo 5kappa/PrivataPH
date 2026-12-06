@@ -851,6 +851,23 @@ def import_pdf_file(
     extra_warnings: tuple[DocumentWarning, ...] = (),
 ) -> NormalizedDocument:
     """Read a user-selected PDF file read-only without modifying it."""
+    return import_pdf_bytes(
+        read_pdf_file_bytes(path, max_bytes=max_bytes),
+        generation=generation,
+        max_bytes=max_bytes,
+        max_pages=max_pages,
+        max_objects=max_objects,
+        max_chars=max_chars,
+        max_units=max_units,
+        geometry=geometry,
+        cancel_check=cancel_check,
+        deadline_monotonic=deadline_monotonic,
+        extra_warnings=extra_warnings,
+    )
+
+
+def read_pdf_file_bytes(path: Path, *, max_bytes: int = DEFAULT_MAX_PDF_BYTES) -> bytes:
+    """Capture one bounded snapshot for analysis and the original-page viewer."""
     if not isinstance(path, Path):
         path = Path(path)
 
@@ -889,16 +906,4 @@ def import_pdf_file(
             f"PDF file exceeds the maximum admitted byte limit ({max_bytes:,} bytes).",
         )
 
-    return import_pdf_bytes(
-        raw_bytes,
-        generation=generation,
-        max_bytes=max_bytes,
-        max_pages=max_pages,
-        max_objects=max_objects,
-        max_chars=max_chars,
-        max_units=max_units,
-        geometry=geometry,
-        cancel_check=cancel_check,
-        deadline_monotonic=deadline_monotonic,
-        extra_warnings=extra_warnings,
-    )
+    return raw_bytes

@@ -1,7 +1,7 @@
 # Temporary DOCX preview acceptance checklist
 
 - **Prepared:** 2026-12-06
-- **Status:** Gate 2's 12 synthetic highlighting cases demonstrated on 2026-12-06; Gate 1 offline/retention acceptance remains open. See the plan's latest evidence and scheduling section.
+- **Status:** Gate 1 accepted with the documented retention inspection gap; Gate 2 passed for its 12-case synthetic proof. Recorded 2026-12-07. Gate 3 slices 1–3 are implemented. Final automated verification passed: full suite `304 passed, 4 skipped`, plus four opt-in real-Word checks passed outside the sandbox; see [verification evidence](TESTING.md#pdf-highlighting-slice-4-integration-and-regression--2026-12-07). Separate final DOCX release acceptance remains with the user.
 - **Scope:** Companion to the [gated plan](DOCX_PREVIEW_PLAN.tmp.md). This does not change accepted requirements or authorize integration.
 
 ## Cleanup boundary
@@ -20,9 +20,9 @@ owned preview PDF, recovery file, log, or browser state after handled cleanup.
 | C2 | Owned DOCX/PDF/image/lock files are removed after success, failure, and handled closure. | **Feasibility checked:** supervisor automatically emptied all three owned work directories after normal completion, controlled failure with real artifacts, and timeout with an open document/PDF. | Repeat in the integrated application on replacement/closure/shutdown; this proof does not implement that lifecycle. Synthetic fixture/evidence copies remain intentionally retained outside work directories. |
 | C3 | Normal completion and controlled input failure close the conversion-owned Word instance; a timeout ends only the verified owned process. | **Feasibility checked:** all three paths preserved a separate synthetic Word session's unsaved text hash, bold formatting, document count, Saved flag and tested options; converter PID differed and exited/was ended by exact PID plus creation time. | Retain these ownership checks and test the integrated lifecycle. No real user document was opened or modified for verification. |
 | C4 | Known conversion options are restored where the instance can exit normally; no blanket changes to the user's Word or Windows settings. | **Handled-exit check passed:** macro-security and link-update settings were both restored after normal completion and controlled failure. | The deliberate timeout restores options before stalling. It does not prove restoration after an arbitrary forced termination while options differ. Preserve this limitation. |
-| C5 | Preview-generated recent destinations have a supported, exact-path cleanup method. | **Partial:** all readable experiment-owned Word/Explorer recent/frequent destinations were absent after targeted cleanup, including the sentinel document/folder. Readable unrelated-entry digests remained unchanged. | 24 Word entries per list were unreadable; pinned coverage is unverified. Raw path bytes remain in shared storage despite successful live-entry removal. Resolve coverage/D1 without deleting shared history. |
-| C6 | No retained raw preview/source content is found in the inspected, relevant Word recovery/cache locations after handled exit. | **Bounded inspection completed:** before/after checks covered configured Word AutoRecover, Office UnsavedFiles, OfficeFileCache, and top-level Temp. Final run: one changed file scanned, zero marker hits, no skipped changed files. | Runs were shorter than the observed ten-minute AutoRecover interval. Opaque recovery formats and other caches are not proved clean; no exhaustive/forensic claim. See evidence and remaining limits below. |
-| C7 | Conversion works with networking disconnected. | Deferred by user. | Run the corrected desktop launcher later and inspect its evidence. |
+| C5 | Preview-generated recent destinations have a supported, exact-path cleanup method. | **Expanded feasibility checked:** corrected COM fallback reads every entry in the inspected lists. Two fresh trials removed all tested Word/Explorer live entries and shared-file path matches; later registry inspection found no trial paths. Three owned standalone shortcuts were removed; unrelated live-list/shortcut hashes stayed unchanged. | Approve D1's proposed boundary and retain exact-path cleanup in integration. Preserve user pins; do not wipe shared history or claim forensic erasure. Earlier unreadable-entry observations below are historical inspector limitations, now corrected. |
+| C6 | No retained raw preview/source content is found in the inspected, relevant Word recovery/cache locations after handled exit. | **Short and timer-spanning observations completed:** normal/failure/timeout checks plus a 640-second synthetic unsaved session using the unchanged ten-minute AutoRecover setting. No configured recovery/UnsavedFiles/OfficeFileCache changes; source/session unchanged and Word exited normally. | No recovery artifact was created, so deletion of a real AutoRecover file was not exercised. Seven changed Temp files were unreadable or above the scan bound; six remained after closure. Marker absence is not established for those files. Review this gap and scope; no zero-cache or forensic claim. |
+| C7 | Conversion works with networking disconnected. | **Passed on this workstation:** user ran the portable 12-case probe and confirmed Wi-Fi was disabled throughout. All automated checks passed in 9.388s; source hashes unchanged and owned Word exited. | Manual confirmation, not independent network monitoring. No claim about other workstations. |
 | C8 | Diagnostics expose safe metadata only; review outputs are clearly original-content previews. | Probe evidence uses synthetic inputs, hashes, versions, counts, phases, and timings. | Maintain safe errors; separate preview resources from sanitized exporters. |
 
 **Decision flag D1 — residual metadata:** Generic temporary-folder history and
@@ -87,15 +87,12 @@ These belong to Gate 3, not additional requirements to implement during Gate 1:
 
 ## Readiness
 
-Cleanup acceptance and all 12 highlighting case specifications are prepared.
-Gate 1 remains open for offline evidence and unresolved retention checks/D1.
-The user authorized running Gate 2 while those Gate 1 checks remain pending and
-requested a separate branch for workstation testing. All 12 cases demonstrated
-the expected result, with the Word end-marker and sub-point PDF-coordinate
-limits recorded in the plan. This does not accept Gate 1 or complete the feature.
-Gate 3 remains blocked until both proofs and the implementation scope are
-reviewed and accepted. The user's branch/push request authorizes publishing the
-scoped experiment artifacts; unrelated work stays outside that commit.
+Gates 1 and 2 are accepted for their demonstrated feasibility scope. The user
+agreed to defer further investigation of the generic Temp candidates. Gate 1
+retains that documented inspection gap; Gate 2 retains its synthetic-fixture and
+mapping limitations. The next stage is the proposed application implementation,
+followed by its lifecycle, UI, fallback and regression checks. These gate results
+do not mark the integrated feature complete or verify every possible cache.
 
 ## Non-offline Gate 1 checks — 2026-12-06
 
@@ -103,10 +100,11 @@ scoped experiment artifacts; unrelated work stays outside that commit.
 - [x] C3 feasibility: a separate unsaved synthetic Word session survives all three paths unchanged.
 - [x] C4 handled exits: verify restoration of both tested options.
 - [x] Perform a bounded C6 before/after inspection of relevant recovery/cache locations.
-- [ ] C5 full acceptance: resolve unreadable/pinned coverage and residual path metadata.
-- [ ] C6 full acceptance: resolve the remaining recovery/timing/opaque-format limits.
-- [ ] C7: disconnected-network evidence remains deferred.
-- [ ] D1: residual-metadata boundary remains undecided.
+- [x] C5 technical follow-up: all inspected recent/frequent entries readable; exact-target cleanup and unrelated-history preservation verified. D1's bounded cleanup acceptance is recorded below.
+- [x] C6 timer-spanning observation: completed without changing Word settings; limitations below remain explicit.
+- [x] C6 evidence accepted for feasibility with the unexercised recovery-deletion path and unread/oversized Temp observations explicitly retained as limits; further generic Temp investigation deferred.
+- [x] C7: disconnected-network conversion passed on this workstation; user confirmed Wi-Fi was disabled throughout the successful 9.388s run.
+- [x] D1: accept bounded cleanup and the existing no-forensic-erasure boundary for proceeding; retained raw-content recovery copies remain prohibited.
 
 These checkmarks are experiment results, not completed application integration.
 Detailed safe evidence and reproducible local helpers are in
@@ -144,3 +142,99 @@ Readable unrelated-list digests stayed identical before/after final cleanup.
 Word had 24 unreadable entries in each inspected list, so this is not complete
 coverage of every stored object. Do not interpret remaining path bytes as proof
 of retained raw document contents, nor zero live matches as forensic erasure.
+
+## Offline confirmation — 2026-12-06
+
+The user ran the branch-portable probe in ordinary PowerShell and confirmed
+Wi-Fi was disabled for the entire run. Local evidence is
+`local-data/docx-gate2-20261206/run-93ignl3j/evidence.json`: helper exit 0,
+no timeout/error, 12 automated PDF cases passed, sources unchanged, and Word
+no longer running under the recorded ownership identity. Elapsed helper time
+was 9.388s. Probe hashes match the previously verified scripts/expectations.
+
+The original machine-generated `offline_proven: false` field is preserved:
+the script cannot monitor connectivity. A separate `offline-confirmation.json`
+records the subsequent user attestation and the evidence hash. C7 is passed
+for this workstation. C5/C6/D1 and review of Gate 2 evidence/scope remain
+separate. This does not mark Gate 1 fully passed.
+
+## History follow-up and proposed acceptance boundary — 2026-12-06
+
+The 24 unreadable Word entries were caused by the inspector catching only
+`COMException` when shell-item access needed a shell-link fallback. Expanding
+that fallback handling made all inspected entries readable; no Windows history
+permission change was needed. The old observations are retained as history,
+not a current unresolved access restriction.
+
+A controlled A/B experiment changed only SaveAs's `AddToRecentFiles` argument:
+its default versus explicit false. Both exported successfully and both still
+created one Word recent destination and one Explorer folder destination.
+Therefore that flag alone is not a demonstrated prevention mechanism on this
+Word build. The branch's already-proven export call is unchanged.
+
+For both trials, exact-item cleanup removed the live destinations and all trial
+prefix matches in the two inspected shared history files. A later Word registry
+string-value inspection found zero trial-path matches. Three trial-owned
+standalone `.lnk` files remained; exact-target removal cleared them, with the
+aggregate digest of all unrelated shortcuts unchanged. All recent/frequent
+entries were readable and their unrelated-entry digests were unchanged across
+cleanup. Input sources were unchanged and both owned Word instances exited.
+Evidence is in
+`local-data/docx-retention-followup-20261206/history-ab-cvmjndtw/`.
+
+**D1 recommendation, pending user review:** retain Decision 017's existing
+boundary. Remove owned working copies and active preview state on handled exits;
+remove only preview-owned active recent/history entries and shortcuts. Use
+random operation folders and generic filenames. Preserve unrelated history and
+user pins. Do not promise secure deletion or absence of inert OS storage bytes,
+swap, or crash-dump traces. This does not permit retained original-content
+recovery files, application caches, logs, or active recent-file entries.
+
+The single-item Windows API preserves user-pinned items by contract; inspecting
+or erasing a user's whole pinned list is not proposed. Any deliberately pinned
+preview-owned item that prevents required cleanup must be reported as a limit,
+not silently removed. No privacy exception or new accepted decision is recorded
+by this recommendation. Recovery-timer evidence remains separate.
+
+## Timer-spanning recovery result and readiness — 2026-12-06
+
+The synthetic unsaved session remained open for a scheduled 640 seconds (last
+periodic sample at 639.5s), spanning Word's unchanged ten-minute AutoRecover
+setting. All 8 configured recovery files, zero UnsavedFiles and 3,238
+OfficeFileCache files remained unchanged in the sampled metadata. No synthetic
+marker was found in the data actually read. The document stayed unsaved and
+unchanged in content/formatting; its original saved bytes were unchanged. Word
+exited normally. The final live-history inspection read every entry, found no
+remaining owned destinations after exact cleanup, and preserved unrelated-list
+hashes. Three owned standalone shortcuts were also removed.
+
+**Inspection gap:** nine top-level Temp files changed during the observation.
+Only two could be read (both empty); seven were unreadable or above the 4MiB
+bound, and six observations still existed after Word exited. Their ownership
+and contents are not established by this probe. The concurrent synthetic A/B
+conversion is a confounder for attributing generic Temp changes; its documents
+used different marker content. No new recovery artifact appeared in the named
+Word recovery locations, so this is an observation across a timer window, not
+proof that an AutoRecover event ran or that an actual recovery file was removed.
+Do not substitute forensic-erasure wording for this specific inspection gap.
+
+Evidence and the unmodified-settings helper are in
+`local-data/docx-retention-followup-20261206/recovery-d2hmc3ox/`. Source/helper
+hashes and safe metadata are retained. No unrelated cache file was deleted.
+
+The feasibility work now has a concrete [implementation proposal](DOCX_PREVIEW_PLAN.tmp.md#concrete-gate-3-scope-for-review--2026-12-06).
+**Acceptance is still pending:** review D1's cleanup boundary, this C6 gap, and
+Gate 2's fixture-scoped mapping evidence before starting Gate 3. No application
+code or accepted product requirement was changed during these checks.
+
+## Gate acceptance — 2026-12-07
+
+The user accepted moving forward with the Temp investigation gap documented.
+Gate 1 is therefore accepted with limits; Gate 2 passed its fixture-scoped
+highlighting proof. Earlier pending-acceptance statements are historical.
+
+Further generic Temp investigation is deferred, not silently recorded as a
+successful content inspection. A discovered raw recovery copy remains a defect
+to address. Application-owned cleanup, preservation of unrelated Word sessions,
+unchanged recognition/export gates and the integrated lifecycle still require
+implementation and verification in Gate 3.

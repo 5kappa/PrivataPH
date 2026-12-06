@@ -251,6 +251,22 @@ class PrivataPHBridge:
                 generation=gen_arg,
             )
 
+    def docx_preview(self, generation: int, start: bool = False) -> dict[str, Any]:
+        try:
+            return _ok_envelope(self._service.docx_preview(generation, start), generation=generation)
+        except ServiceError as exc:
+            return _err_envelope(exc.code, exc.safe_message, generation=generation if type(generation) is int else None)
+        except Exception:
+            return _err_envelope("PREVIEW_FAILED", "Unable to load original pages.")
+
+    def docx_preview_page(self, generation: int, page_index: int) -> dict[str, Any]:
+        try:
+            return _ok_envelope(self._service.docx_preview_page(generation, page_index), generation=generation)
+        except ServiceError as exc:
+            return _err_envelope(exc.code, exc.safe_message, generation=generation if type(generation) is int else None)
+        except Exception:
+            return _err_envelope("PREVIEW_FAILED", "Unable to render the original page.")
+
     def automaton_view(self, pattern_id: str, stage: str) -> dict[str, Any]:
         """Return a bounded educational view of a catalog-generated automaton stage."""
         try:

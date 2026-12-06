@@ -1,15 +1,176 @@
 # Temporary plan: faithful DOCX previews
 
 - **Created:** 2026-12-06
-- **Status:** Gate 2 synthetic highlighting proof demonstrated on 2026-12-06; details below. Gate 1 remains open for privacy/history retention and disconnected-network operation. No faithful-preview application integration has run.
-- **Order:** The user authorized running Gate 2 while remaining Gate 1 checks are pending, and requested a separate branch for transfer to another workstation. This changes experiment scheduling, not acceptance requirements. Review both proofs before application implementation.
+- **Updated:** 2026-12-07
+- **Current status:** Gate 1 accepted with documented retention inspection limits; Gate 2 passed for its tested synthetic scope. Gate 3 slices 1–3 are implemented. Final automated integration verification passed on 2026-12-07: full suite `304 passed, 4 skipped`, plus all four opt-in real-Word checks passed outside the sandbox. Separate final DOCX release acceptance remains with the user.
 
-This is a temporary working plan, not an accepted architecture decision or an
-authorization to begin application integration. The [PRD](PRD.md) and
-[architecture](ARCHITECTURE.md) remain authoritative. Keep the existing structured
-DOCX previews and working review/export workflow throughout the investigation.
-The related navigation task, F2, remains open in the local working ledger
-`docs/FIX_LIST.md`, which is preserved outside the experiment commit.
+## Current conclusion
+
+**Desktop Word-to-PDF conversion is a demonstrated viable route for the planned
+DOCX preview on the tested workstation.** The early conclusion that automation
+was unreliable was superseded by successful typed COM-reflection `SaveAs` and
+`Quit` calls. Not every earlier hang was individually diagnosed; those failures
+do not overturn the later working route.
+
+The user accepted the two feasibility gates with the recorded limits. This
+working plan does not change the [PRD](PRD.md), [architecture](ARCHITECTURE.md),
+or sanitized-export contracts. F2 finding-to-passage navigation remains a
+separate task in the local working ledger `docs/FIX_LIST.md`.
+
+## Accepted gate results
+
+| Gate | Current status | Supporting evidence |
+| --- | --- | --- |
+| 1. Faithful viewing | Accepted with the retention inspection gap documented | Successful automated conversions; user confirmed the corrected Word/PDF layout comparison; offline 12-case run passed in 9.388s. Source preservation, bounded execution, automatic owned-work cleanup and protection of a separate unsaved Word session were demonstrated. |
+| 2. Highlight accuracy | Passed for the tested synthetic scope | 12 cases, 15 findings, 14 exact highlights and one deliberately changed passage correctly rejected. Repeated values, split runs, Unicode, hard breaks, wrapping and table cases passed Word/PDF checks. |
+| 3. Application integration | Slices 1–3 implemented; final automated verification passed; user release acceptance remains | Full suite and all four opt-in real-Word checks passed; see the slice 4 verification note below. |
+
+The reproducible [synthetic probe](../spikes/docx_preview_probe/README.md),
+[recorded result](../spikes/docx_preview_probe/result-20261206.json), and
+[acceptance checklist](DOCX_PREVIEW_ACCEPTANCE.tmp.md) hold the supporting scope
+and evidence. Offline confirmation supplements the unchanged raw probe output;
+the script itself does not monitor connectivity.
+
+## Accepted limits and required protections
+
+- Evidence is fixture- and environment-specific: Windows 11 build 26200, Word
+  16.0 build 14334 and project Python 3.13.18. It does not establish universal
+  fidelity for every DOCX, font set or Word version. Keep the text fallback.
+- Highlighting preserved text, fonts, line positions, page sizes and pagination
+  in the paired checks. Maximum measured horizontal glyph-coordinate variation
+  was 0.05424pt; this is not pixel-identical output. Verify each range by its own
+  container and text, and report unmapped findings without guessing.
+- Detection stays on the DOCX snapshot. The preview PDF omitted a visible emoji
+  from extracted text in an early comparison, so its extracted text must not
+  replace the DOCX recognition source.
+- The user accepted deferring the remaining Temp investigation. Seven changed
+  Temp observations were unreadable or above the scan bound; they were not
+  proved clean or attributed to Word. No new AutoRecover file appeared during
+  the longer observation, so deletion of an actual recovery file was not tested.
+  Known raw-content recovery retention, if discovered, remains a defect.
+- Remove owned files, active preview state and owned recent/history entries on
+  handled exits. Preserve unrelated history and user pins. Decision 017's
+  existing no-forensic-erasure guarantee remains; full retention safety has not
+  been proved. Forced termination while options differ has a separate restoration
+  limit from the successfully tested handled-exit paths.
+
+The temporary preview PDF contains original identifiers. Keep it separate from
+sanitized exporters and label original-content page previews clearly. Displaying
+headers, images or other unextracted material does not make it analyzed or remove
+coverage warnings. Preview actions/failures must preserve review confirmation,
+warning acknowledgements, classifications, masks and export gates.
+
+## Concrete Gate 3 scope for review — 2026-12-06
+
+Gates 1 and 2 have been accepted with the limits above. This is the proposed
+implementation scope for Gate 3. Slice status is recorded below.
+
+1. **Use one source snapshot.** Capture one bounded, in-memory DOCX byte snapshot
+   during import. Use `import_docx_bytes` for detection and create Word's temporary
+   input from those same bytes. Slice 1 now captures and retains these bytes after successful analysis,
+   preventing later file edits from changing the future preview input. The
+   existing `import_docx_file` entry point remains compatible with its callers.
+2. **Convert once per document.** Run one short-lived PowerShell/Word helper on
+   the existing worker. Reuse verified container/span matching and reflection
+   SaveAs/Quit, disable macro execution/link updating, and preserve exact PID /
+   creation-time ownership checks. Supervise cancellation and timeout separately
+   from the document's recognition state. Respect the existing application
+   processing budget; the proof's 60-second limit is not a new product promise.
+3. **Clean the operation before displaying pages.** Read the bounded generated
+   PDF into session memory, close Word, remove exact owned history destinations
+   and standalone shortcuts, and delete owned input/PDF/lock files. Retain PDF
+   bytes only in the active session. Failed cleanup is reported safely, rather
+   than disguised as complete cleanup. Whole-history deletion is excluded.
+4. **Display one page at a time.** Render through the installed PDF stack and
+   return only the current page image through the bridge. Add Previous/Next,
+   page count and fit-to-width inside the original preview area. Keep an
+   accessible Extracted text choice and the separate sanitized logical preview.
+   Mark page images as original content. Show an explicit mapped/unmapped count;
+   failed range verification never highlights another occurrence.
+5. **Keep preview failures local.** Missing Word, conversion failure or unsupported
+   page mapping leaves the existing structured/text preview available. Preview
+   actions do not clear review confirmation, change classifications, acknowledge
+   warnings or bypass export gates. A generation check rejects late results.
+6. **Verify the integrated lifecycle.** Test replacement/close/shutdown, cancellation
+   during conversion, stale results, source changes after import, missing Word,
+   repeated/Unicode/table mappings, cleanup failures and preserved export gates.
+   Repeat the live desktop walkthrough at normal/minimum sizes and run the
+   applicable regression suite. Update owning docs and the fix list only after
+   acceptance is met.
+
+The affected application areas are the DOCX import/service snapshot handoff,
+preview orchestration and Word helper, two small bridge operations (request/status
+and current-page retrieval as needed), and the existing preview UI. Recognition
+and sanitized exporters retain their contracts. Reuse the existing executor and
+installed dependencies; a current-page image and active PDF bytes are sufficient.
+F2 finding navigation, faithful-layout exports, PDF-input preview work and an
+embedded Word editor remain separate tasks.
+
+**Entry status:** Both feasibility gates are accepted. The next work is Gate 3
+implementation of this scope and its integrated verification. Do not reopen
+completed feasibility gates merely because the historical log records failures;
+new contradictory evidence still needs to be addressed.
+
+
+## Gate acceptance — 2026-12-07
+
+The user agreed to defer further investigation of the generic Temp candidates
+and asked whether Gates 1 and 2 can now be considered passed. Record Gate 1 as
+accepted with the documented inspection gap and Gate 2 as passed for its tested
+synthetic scope. This supersedes earlier pending-acceptance status notes above.
+
+This accepts the available feasibility evidence for proceeding to Gate 3. It
+neither proves the unread Temp candidates clean nor permits retained raw-content
+recovery copies if later discovered. Decision 017 and the required integration
+cleanup/export contracts remain unchanged. The slice tracker below records application progress. Final feature acceptance
+requires slice 4 verification; F2 remains separate.
+
+## Gate 3 implementation slices — 2026-12-07
+
+- [x] **Slice 1 — shared source snapshot:** bounded, single DOCX read feeds the
+  existing byte importer; successful analysis retains those exact bytes in the
+  active session. Replacement, cancellation, closure, shutdown and failed import
+  clear the snapshot. Stale imports cannot publish it. Adapter file callers keep
+  their existing API. New snapshot tests and related regressions: **39 passed**.
+- [x] **Slice 2 — conversion:** standalone bounded Word helper with exact range
+  verification, conservative table-shape checks, owned-process and temporary/history
+  cleanup, and safe local failures. Four real-Word checks plus related regressions:
+  **51 passed**. The service does not invoke the converter yet.
+- [x] **Slice 3 — page delivery/UI:** service/bridge integration on the existing
+  worker, session PDF bytes, bounded current-page rendering, automatic original
+  pages, navigation, text fallback, visible unmapped counts and truthful cleanup
+  status. Live UI and real app-to-Word inspection passed at both window sizes.
+- [ ] **Slice 4 — integration verification:** lifecycle/export-gate regressions,
+  desktop walkthrough and final acceptance/documentation.
+  Automated regression/documentation is complete: [full-suite and real-Word
+  results](TESTING.md#pdf-highlighting-slice-4-integration-and-regression--2026-12-07).
+  No new agent desktop walkthrough was performed; final DOCX release acceptance
+  remains with the user. PDF highlighting slices 2 and 3 were user-verified.
+
+DOCX imports now request the converter through the bridge after review loads.
+PDF bytes stay in the service; only the current page image crosses the bridge.
+Preview work does not alter review confirmation or export gates. No staging,
+commit or push was performed. See [snapshot evidence](TESTING.md#gate-3-docx-preview-slice-1--2026-12-07),
+[conversion evidence](TESTING.md#gate-3-docx-preview-slice-2--2026-12-07), and
+[viewer evidence](TESTING.md#gate-3-docx-preview-slice-3--2026-12-07).
+
+**Mapping limit:** if Word changes the table collection or a table's row/cell
+shape, affected table findings are reported unmapped. The existing adjacent-table
+fixture exercises that fallback; an ordinary single-table fixture maps exactly.
+The UI displays unmapped counts and keeps exact extracted-text highlights.
+This slice does not add a general structural-alignment algorithm.
+
+## Historical investigation — superseded status notes
+
+<details>
+<summary>Earlier experiment protocols, failures and interim decisions (historical only)</summary>
+
+**Reading rule:** This chronological record preserves provenance. Statements
+below such as “automation not reliable,” “Gate 1 incomplete,” “offline deferred,”
+or instructions to stop describe the evidence available at that earlier stage.
+They are superseded by the current conclusion and accepted gate results above;
+they are not current blockers or instructions. Failed scripts and successful
+later probes remain preserved in their original local evidence directories.
 
 ## Gate 1: Prove faithful viewing
 
@@ -121,9 +282,9 @@ an embedded Word editor are outside this plan's first implementation.
 
 | Gate | Status | Evidence and decision |
 | --- | --- | --- |
-| 1. Faithful viewing | Incomplete; visual fidelity confirmed by user | COM-reflection SaveAs/Quit succeeded; user confirms the corrected two-page Word/PDF comparison matches. Shared history retention and offline trial remain open. |
-| 2. Highlight accuracy | Blocked on Gate 1 review | Record results here after the experiment. |
-| 3. Application integration | Blocked on both proofs and acceptance | Revise scope from evidence before implementation. |
+| 1. Faithful viewing | Accepted with documented inspection limits | Fidelity, offline conversion, bounded execution and tested cleanup/session protection demonstrated. User accepted deferring remaining generic Temp investigation; no complete-retention guarantee. |
+| 2. Highlight accuracy | Passed for tested synthetic scope | 12 cases, 14 exact highlights and one deliberate mismatch rejection; paired PDF and rendered-view checks passed. |
+| 3. Application integration | Ready as the next stage; not implemented | Concrete scope below; integrated lifecycle, fallback, UI and regression verification remain required. |
 
 No application change is authorized merely by updating a gate's status. Keep
 this file temporary and do not stage, commit, or publish it without instruction.
@@ -214,7 +375,7 @@ prompt/error. Do not overwrite the DOCX. This distinguishes a general Word PDF
 export/environment problem from an automation-specific problem. No fidelity,
 offline, or highlight claim is accepted yet.
 
-### Final Gate 1 outcome: manual PDF inspected; automation not reliable
+### Superseded interim outcome: manual PDF inspected; automation still failing
 
 The user exported the ordinary synthetic sample manually and saved
 `local-data/docx-gate1-20261206/manual-ordinary.pdf`. Inspection found one US Letter
@@ -342,7 +503,7 @@ summary is in `local-data/docx-gate1-20261206/gate1-summary.json`.
 The desktop launcher now uses the corrected reflection helper and the revised
 fixtures; the earlier desktop run retains its original scripts for provenance.
 
-**Current gate decision:** Conversion, bounded process handling, and encouraging
+**Interim gate decision at this stage (superseded):** Conversion, bounded process handling, and encouraging
 layout evidence are demonstrated. The user subsequently confirmed the corrected
 two-page Word/PDF comparison: "checks out. it is identical." This is a human
 assessment of these fixtures, not a universal fidelity guarantee. Gate 1 is not
@@ -478,7 +639,7 @@ unchanged. Word exited normally and both macro-security and link-update options
 were restored. These probes intentionally retain synthetic review artifacts;
 they do not satisfy automatic product-cleanup acceptance.
 
-**Still open:** Gate 1 offline evidence, recent-destination cleanup coverage,
+**Still open at this stage (later resolved or accepted with limits):** Gate 1 offline evidence, recent-destination cleanup coverage,
 bounded recovery/cache inspection and residual-metadata decision D1. The other
 workstation can add environment/offline evidence, but cannot prove cleanup on
 this workstation. Do not check off faithful DOCX preview or F2 until the relevant
@@ -517,3 +678,43 @@ Evidence is retained locally at
 `local-data/docx-cleanup-20261206/run-fdic4y8a/evidence.json`, including ownership,
 source hashes and helper hashes. Shared Windows/Office history was preserved.
 The synthetic probes do not settle D1 or authorize application integration.
+
+## Offline check passed — 2026-12-06
+
+The user confirmed Wi-Fi was disabled throughout the successful portable probe
+run `local-data/docx-gate2-20261206/run-93ignl3j/`. All 12 automated cases passed
+in 9.388s, sources remained unchanged, and the owned Word instance exited.
+Probe hashes match the previously verified version. C7 is now passed for this
+workstation by manual confirmation; earlier deferred-offline statements above
+are historical. Raw probe output retains `offline_proven: false`, supplemented
+by a separate attestation rather than rewritten as independently measured data.
+
+Before implementation: resolve C5/C6 retention acceptance and D1, then review
+and accept Gate 2's highlight evidence/limitations and the bounded Gate 3 scope.
+Application lifecycle regressions are verified during implementation, not
+required as completed application tests before implementation starts.
+
+## Latest retention evidence for the Gate 3 review — 2026-12-06
+
+- The 24 unreadable-history gap was an inspector fallback bug. After correction,
+  all inspected Word/Explorer recent/frequent entries were readable.
+- An A/B test showed that disabling SaveAs recent-file recording alone did not
+  prevent history on this Word build. Exact-item cleanup removed the tested
+  live entries and shared-file path matches; a later registry check found no
+  trial paths. Exact shortcut cleanup removed three owned links, preserving
+  unrelated shortcut/list hashes. No broad history clearing was used.
+- The longer unsaved Word session spanned the unchanged ten-minute recovery
+  setting and closed normally. Configured recovery, UnsavedFiles and Office
+  cache metadata did not change. Seven changed Temp files were unreadable or
+  oversized, and no actual new AutoRecover artifact appeared; its deletion
+  remains unexercised. These are limits to accept or investigate, not guarantees.
+
+The detailed [acceptance result](DOCX_PREVIEW_ACCEPTANCE.tmp.md#timer-spanning-recovery-result-and-readiness--2026-12-06)
+records counts, confounders, preserved sources and local evidence paths.
+The current application processing budget is 30 seconds, substantially shorter
+than this diagnostic dwell; integration must preserve its bounded lifetime.
+The proposal above remains pending user review of the mapping evidence, D1/C6
+limits and implementation scope. Nothing is newly accepted or implemented by
+this status update.
+
+</details>

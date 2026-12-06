@@ -44,7 +44,7 @@ The initial supported platform is Windows 11 x64. Treat Windows 10 as untested r
 
 ### Screens and playback
 
-- **Review:** paste or select a file, run analysis, inspect warnings and findings, and compare normalized input with sanitized logical text. Source navigation uses the existing page/paragraph/cell anchors rather than an original-layout editor.
+- **Review:** paste or select a file, run analysis, inspect warnings and findings, and compare input with sanitized logical text. DOCX imports automatically request an original-page preview through desktop Word; PDF imports use their analyzed source snapshot directly. The shared viewer displays one in-memory PDF page image at a time, fit to width, with Previous/Next and mapped/unmapped counts. PDF PNGs include translucent yellow highlights for verified findings, including supported line wraps; uncertain findings remain unmapped. Extracted text retains exact logical highlights and paragraph/table structure as an accessible fallback; the sanitized logical preview remains separate. Missing Word, unsupported content or preview failure leaves text available without changing review/export gates. Paste/TXT retain their text previews. F2 finding-to-passage navigation remains separate.
 - **Automata:** select a catalog pattern and view its expression, epsilon-NFA, DFA, minimized DFA, transformation summaries, transition table, and bounded execution trace.
 - **Trace controls:** Previous, Next, Play/Pause, and Reset. Replay the Python engine's recorded events locally in JavaScript. Keep graph positions fixed during playback and highlight the current state and transition.
 - **Finding labels:** show every accepting type as a possible format match and show any specific supported classification separately. Findings are read-only; the initial review screen does not introduce a control for unmasking accepted matches.
@@ -167,6 +167,8 @@ Expose only these application operations through one dedicated API object. Other
 | `submit_text(text)` | Start the same workflow for pasted input. |
 | `operation_status(generation)` | Return bounded progress/state/error records for the active operation. |
 | `review(generation)` | Return complete admitted review content, findings, and warnings. |
+| `docx_preview(generation, start=False)` | Request or poll optional DOCX/PDF page preparation; return only safe source-format/state/count/error metadata. Existing name retained for both formats. |
+| `docx_preview_page(generation, page_index)` | Return one bounded in-memory PNG data URL for the active preview; reject invalid pages and stale sessions. |
 | `automaton_view(pattern_id, stage)` | Return a bounded view of a catalog-generated machine. |
 | `trace(generation, finding_id)` | Return a bounded privacy-safe trace for a selected finding. |
 | `confirm_review(generation, acknowledged_warning_codes)` | Record explicit user confirmation and verify every required acknowledgement. |
@@ -289,6 +291,66 @@ document-derived caches, raw-content telemetry, or ordinary raw-value diagnostic
 are permitted. Library-required temporary state is operation-owned and cleaned
 on handled exits. Cleanup after abnormal process termination and forensic erasure
 are not guaranteed; see [Decision 017](DECISIONS.md#decision-017-ephemeral-memory-first-privacy-lifecycle).
+
+DOCX import captures one bounded read-only byte snapshot and normalizes those
+same bytes. After successful analysis, the service retains the snapshot privately
+for original-page conversion; it is not included in bridge
+review/status records or sanitized exporters. Session invalidation clears it,
+and canceled/closed imports cannot publish it. `import_docx_file` retains its
+existing caller contract through the shared bounded reader.
+
+The original-content adapter in `privataph/previews/docx_preview.py`
+uses `word_preview.ps1` for bounded conversion and range verification. It returns
+PDF bytes and mapped/unmapped finding IDs after owned-file and history cleanup;
+it is separate from sanitized exporters. The service schedules it on the existing
+worker with its own cancellation event and keeps only active-session PDF bytes.
+Preview preparation does not change document readiness or review confirmation;
+export interrupts a pending preview before using the same worker. Close/cancel
+reports CANCELLING until preview cleanup completes, and reports cleanup failure.
+Page rasterization uses the same worker with bounded dimensions (1000px width,
+4096px height and approximately four million pixels), no multi-page cache, and
+generation checks before and after rendering. The UI retains only the current
+image and clears its source on replacement/closure. Late results cannot restore
+a closed preview.
+The supervisor stops only its own helper and PID/start-time-verified Word instance.
+Source byte/page/output limits, cancellation and safe diagnostic errors are enforced.
+Table count and row/cell shapes must agree before table indices are used; otherwise
+those findings are unmapped. DOCX blocking-coverage documents use the existing fallback.
+
+PDF import likewise captures one bounded read-only snapshot through
+`read_pdf_file_bytes`, normalizes it with `import_pdf_bytes`, and retains it only
+after successful analysis. `prepare_pdf_preview` uses these admitted bytes
+unchanged, counts all pages (including pages without extracted units), and skips
+Word entirely. It reuses the existing preview record, bridge methods, worker,
+renderer and UI lifecycle. PDF anchors remain line-level `REGION` boxes; the
+preview derives verified finding geometry separately. Every finding remains
+highlighted in Extracted text. Rendering unexamined images or annotations does not
+extend detection coverage or clear warnings/export gates. Preparation or render
+failure preserves the text fallback and review state.
+
+PDF highlight mapping retains verified line rectangles privately
+in the session preview. `previews/pdf_highlights.py` reuses the locked
+pdfplumber text-to-glyph map and the adapter's extraction rules, requires exact
+unit text and rounded line geometry agreement, and maps code-point finding
+offsets to finite, ordered glyph boxes. Inserted spaces have no glyph; an
+expanded glyph cannot be partly selected. The mapper rebuilds page units with
+the importer's grouping rules and requires full unit text, anchor and soft-join
+agreement. Supported visual wraps contribute one logical space without a printed
+glyph; hyphen continuations preserve the printed hyphen without adding a space.
+Finding offsets are intersected with each visual line, producing separate
+rectangles across wraps and a single mapped count per finding. Any uncertain or
+cropped-away required segment leaves the entire finding unmapped, without partial
+highlights. Ambiguous geometry remains unmapped. Mapping runs within the preview cancellation/time budget
+and retains only finding IDs, page indices and rectangles. No importer contract
+or recognizer changes are required. Slice 2 draws these rectangles onto the PNG
+with pdfplumber's existing page-image coordinate projection and translucent
+yellow fill (alpha 80/255), without an outline. Page cropping/origin and actual
+render scale are handled by that projection; findings not fully inside the
+visible crop remain unmapped. Only the current page's rectangles are drawn.
+Both page-image buffers are closed after encoding. The bridge reports mapped
+and unmapped counts, but does not receive geometry or source PDF bytes. DOCX
+continues to use its Word-generated highlights; its image receives no overlays.
+The accepted retention inspection limits remain; this is not forensic erasure.
 
 The application checks review confirmation, warning acknowledgement, generation,
 and cancellation before export and again before publication. Reject the resolved

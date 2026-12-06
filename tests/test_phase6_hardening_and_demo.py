@@ -55,6 +55,8 @@ EXPECTED_BRIDGE_METHODS = [
     "catalog_summary",
     "close_document",
     "confirm_review",
+    "docx_preview",
+    "docx_preview_page",
     "export",
     "open_file",
     "operation_status",

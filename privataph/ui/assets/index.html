@@ -66,8 +66,24 @@
       <div class="review-grid">
         <section class="card" aria-label="Normalized Input Preview">
           <div class="card-header">
-            <h2>2. Normalized Input (Highlighted Spans)</h2>
+            <h2>2. Input preview</h2>
             <span id="review-source-meta" class="muted">No active document</span>
+          </div>
+          <div id="docx-preview-tools" class="docx-preview-tools" hidden>
+            <div class="docx-preview-choices" role="group" aria-label="Input preview format">
+              <button id="btn-docx-pages" type="button" aria-pressed="false" aria-describedby="docx-preview-status"><span id="docx-preview-spinner" class="docx-preview-spinner" aria-hidden="true" hidden></span>Original pages</button>
+              <button id="btn-docx-text" type="button" aria-pressed="true">Extracted text</button>
+            </div>
+            <p id="docx-preview-status" class="muted" role="status" aria-live="polite"></p>
+          </div>
+          <div id="docx-page-controls" class="docx-page-controls" hidden>
+            <button id="btn-docx-prev" type="button" aria-label="Previous original page" disabled>Previous</button>
+            <span id="docx-page-count" aria-live="polite"></span>
+            <button id="btn-docx-next" type="button" aria-label="Next original page" disabled>Next</button>
+            <span class="muted">Fit to width</span>
+          </div>
+          <div id="docx-page-view" class="docx-page-view" tabindex="0" aria-label="Original document page" hidden>
+            <img id="docx-page-image" alt="">
           </div>
           <div id="highlighted-preview" class="text-preview" tabindex="0">No active document loaded.</div>
         </section>
@@ -77,9 +93,11 @@
             <h2>3. Sanitized Logical Preview</h2>
             <span id="review-counts" class="muted">0 findings</span>
           </div>
-          <pre id="sanitized-preview" class="text-preview" tabindex="0">No sanitized preview yet.</pre>
+          <div id="sanitized-preview" class="text-preview" tabindex="0">No sanitized preview yet.</div>
         </section>
       </div>
+
+      <p id="docx-preview-note" class="muted" hidden>Extracted text shows paragraphs and tables. Original pages show the document layout and may include material outside detection coverage.</p>
 
       <section class="card" aria-label="Reviewable Findings">
         <div class="card-header">
