@@ -86,12 +86,23 @@ against checked-in synthetic fixtures in `tests/fixtures/phase2_probes/` and
   macro/legacy-`.doc` rejections, and entity-safe `lxml` (`resolve_entities=False`,
   `no_network=True`, `huge_tree=False`) coverage warnings (`BLOCKING` for headers,
   footers, footnotes, endnotes, comments, nested tables, textboxes, tracked changes,
-  OLE embeddings, form fields, and content controls; `ACKNOWLEDGEABLE` for embedded
-  images alongside extracted text).
+  OLE embeddings, form fields, content controls, and embedded images alongside
+  extracted text).
 - Split `<w:r>` run reconstruction (`SoftJoin(offset, "xml_run_merge")`), `<w:br/>`
   hard `LINE_BREAK` boundaries, `ADJACENT_TABLE_LABEL` context resolution on ordinary
   tables, raw-XML zero-leak inspection across every exported `.docx` ZIP member, and
   roundtrip PrivataPH re-scan parity (`findings == ()`).
+
+Image-coverage correction verified on 2026-12-06: PDF and DOCX embedded-image
+warnings are `BLOCKING` under the existing PRD. Synthetic adapter/service
+regressions reject review confirmation with or without image-warning
+acknowledgement and reject subsequent TXT/PDF/DOCX exports without creating output.
+The strengthened tests failed before the severity correction. Both pipeline files
+pass (`11 passed`); the full suite passes via
+`.\.venv\Scripts\python.exe -m pytest -q` (`201 passed`, 28.81 s), using the existing
+Windows CPython 3.13.18 environment, pytest 9.2.0, and uv 0.13.13 with unchanged
+dependency declarations and lock. This run did not include an interactive desktop
+walkthrough.
 
 Phase 6 hardened and measured the admission limits (`ApplicationLimits.is_measured = True`
 in `privataph/application/limits.py`), verified cooperative cancellation (`CANCELLING -> IDLE`),
