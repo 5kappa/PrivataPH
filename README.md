@@ -39,6 +39,7 @@ The selected target is Windows 11 x64. Verified setup, launch, benchmark, and te
   .\.venv\Scripts\python.exe spikes/benchmark_phase6_limits.py
   ```
 - **Supported scope & measured limits:** Supports Paste plain text, strict UTF-8 `.txt`, ordinary upright single-column machine-readable `.pdf`, and narrowed `.docx` (body paragraphs and ordinary non-nested tables), exporting non-destructive verified sanitized `.txt`, regenerated `.pdf`, and regenerated `.docx`. Measured Windows 11 x64 admission limits (`ApplicationLimits`, `is_measured=True`): `5 MiB` max source bytes, `500,000` pasted/extracted characters, `10,000` logical units, `50` PDF pages / `25,000` PDF xref objects, `500` DOCX ZIP members / `15 MiB` expanded XML, `5,000` findings, and `30.0 s` cooperative processing budget (see [TESTING.md](docs/TESTING.md#measurement-record)).
+- **Export operation:** Generation and verification run on the same single worker as import/analysis. The interface polls progress and displays the receipt after completion. Cancel or Close invalidates an active export and waits for temporary-output cleanup; cancellation is cooperative. A failed export keeps the reviewed content available for retry or TXT fallback.
 - **Explicit non-goals & demo kit:** No OCR or scanned-image text extraction, no free-form named-entity recognition (NER), no `.doc`/`.docm` support, and no PyInstaller portable bundle required under Decision 026. Ready-to-run synthetic offline demo fixtures live in [demo_kit/](demo_kit/README.md).
 
 ## Documentation and reading order

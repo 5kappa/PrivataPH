@@ -170,10 +170,24 @@ Expose only these application operations through one dedicated API object. Other
 | `automaton_view(pattern_id, stage)` | Return a bounded view of a catalog-generated machine. |
 | `trace(generation, finding_id)` | Return a bounded privacy-safe trace for a selected finding. |
 | `confirm_review(generation, acknowledged_warning_codes)` | Record explicit user confirmation and verify every required acknowledgement. |
-| `export(generation, format)` | Ask Python to select the destination and run verified export after its preconditions pass. |
+| `export(generation, format)` | Ask Python to select the destination, then accept verified export on the single worker after its preconditions pass. |
 | `cancel(generation)` / `close_document(generation)` | Invalidate the session, cancel cooperatively where necessary, and clear its state on handled completion. |
 
 Mutating operation requests return an accepted generation/state promptly; long work runs on the single worker. Use simple result envelopes containing `ok`, `generation` where applicable, `data`, and a safe `error` code/message on failure. UI code does not receive source paths, original file bytes, parser objects, arbitrary Python evaluation, or unrestricted filesystem methods. Apply the existing safe-diagnostic policy to caught bridge errors rather than exposing raw exception strings.
+
+After the native destination/overwrite dialogs, export returns `BUSY` with stage
+`EXPORTING`; it does not return a completed receipt. Poll `operation_status` for
+`VERIFYING` during the output rescan, then `READY` / `EXPORTED` with a safe
+`receipt`. Each export attempt clears the previous receipt and error. Export
+failure returns `READY` / `FAILED` with a safe error and no receipt, retaining the
+reviewed content and confirmation so another format, including TXT fallback,
+remains available. Dialog cancellation returns `cancelled: true` without starting
+a worker. Other import/analysis/export requests are rejected while the worker is
+active, including cancellation cleanup. Cancel or close invalidates the generation,
+clears session state, and reports `CANCELLING` until the worker cleans up; no receipt
+from the invalidated generation is returned. Cancellation remains cooperative at
+worker, rescan, and pre-publication checkpoints; a third-party call already running
+finishes before its next checkpoint.
 
 
 ## 8. System structure and formal core

@@ -143,7 +143,9 @@ def test_end_to_end_txt_workflow_immutability_rescan_and_gates(tmp_path: Path) -
         dialogs.save_path = dest_path
         export_resp = bridge.export(gen, "txt")
         assert export_resp["ok"] is True
-        receipt = export_resp["data"]
+        assert export_resp["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        receipt = bridge.operation_status(gen)["data"]["receipt"]
         assert receipt["status"] == ExportStatus.VERIFIED.value
         assert receipt["redaction_count"] == 3
         assert receipt["output_format"] == "txt"
@@ -179,7 +181,9 @@ def test_end_to_end_txt_workflow_immutability_rescan_and_gates(tmp_path: Path) -
         dialogs.overwrite_ok = True
         allow_overwrite_resp = bridge.export(gen, "txt")
         assert allow_overwrite_resp["ok"] is True
-        assert allow_overwrite_resp["data"]["status"] == ExportStatus.VERIFIED.value
+        assert allow_overwrite_resp["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
 
         # Closing document invalidates old generation
         close_resp = bridge.close_document(gen)
@@ -233,7 +237,10 @@ def test_blocking_and_acknowledgeable_warning_gates(tmp_path: Path) -> None:
         assert confirmed["confirmed"] is True
 
         out_path = tmp_path / "ack_out.txt"
-        receipt = service.export_document(gen, "txt", out_path)
+        service.export_document(gen, "txt", out_path)
+        service.wait_for_idle()
+        receipt = service.operation_status(gen).receipt
+        assert receipt is not None
         assert receipt.status is ExportStatus.EXPORTED_WITH_WARNINGS
         assert receipt.warning_codes == ("COARSE_ANCHOR_ONLY",)
     finally:
@@ -261,7 +268,10 @@ def test_zero_raw_pii_leakage_in_logs_traces_receipts_and_repr(
 
         doc_trace = json.dumps(service.get_trace(gen, None))
         f0_trace = json.dumps(service.get_trace(gen, "f0"))
-        receipt = service.export_document(gen, "txt", tmp_path / "safe_out.txt")
+        service.export_document(gen, "txt", tmp_path / "safe_out.txt")
+        service.wait_for_idle()
+        receipt = service.operation_status(gen).receipt
+        assert receipt is not None
         receipt_json = json.dumps(receipt.to_dict())
 
         with service._lock:

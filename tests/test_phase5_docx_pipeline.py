@@ -510,7 +510,9 @@ def test_end_to_end_docx_workflow_raw_xml_leak_check_and_roundtrip_rescan(
         dialogs.save_docx_path = dest_docx
         exp_resp = bridge.export(gen, "docx")
         assert exp_resp["ok"] is True
-        receipt = exp_resp["data"]
+        assert exp_resp["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        receipt = bridge.operation_status(gen)["data"]["receipt"]
         assert receipt["status"] == ExportStatus.VERIFIED.value
         assert receipt["output_format"] == "docx"
         assert receipt["redaction_count"] == exp["expected_finding_count"]
@@ -604,15 +606,21 @@ def test_cross_format_docx_exports_boundary_and_ui_controls(
         service.confirm_review(st_docx.generation, [])
 
         txt_out_path = tmp_path / "docx_to_txt.txt"
-        r_txt = service.export_document(st_docx.generation, "txt", txt_out_path)
+        service.export_document(st_docx.generation, "txt", txt_out_path)
+        service.wait_for_idle()
+        r_txt = service.operation_status(st_docx.generation).receipt
+        assert r_txt is not None
         assert r_txt.status is ExportStatus.VERIFIED
         txt_content = txt_out_path.read_text(encoding="utf-8")
         assert service.engine.count_actionable_hits(txt_content) == 0
         assert "000-111-222" not in txt_content
 
-        with pytest.raises(ServiceError) as font_err:
-            service.export_document(st_docx.generation, "pdf", tmp_path / "emoji_blocked.pdf")
-        assert font_err.value.code == "PDF_FONT_COVERAGE_UNSUPPORTED"
+        service.export_document(st_docx.generation, "pdf", tmp_path / "emoji_blocked.pdf")
+        service.wait_for_idle()
+        failed_export = service.operation_status(st_docx.generation)
+        assert failed_export.state is OperationState.READY
+        assert failed_export.error.code == "PDF_FONT_COVERAGE_UNSUPPORTED"
+        assert failed_export.receipt is None
 
         # DOCX -> PDF on Noto-supported ordinary_body_and_table.docx
         st_p2 = service.open_file_path(PHASE2_DIR / "ordinary_body_and_table.docx")
@@ -620,7 +628,10 @@ def test_cross_format_docx_exports_boundary_and_ui_controls(
         service.get_review(st_p2.generation)
         service.confirm_review(st_p2.generation, [])
         pdf_out_path = tmp_path / "docx_to_pdf.pdf"
-        r_pdf = service.export_document(st_p2.generation, "pdf", pdf_out_path)
+        service.export_document(st_p2.generation, "pdf", pdf_out_path)
+        service.wait_for_idle()
+        r_pdf = service.operation_status(st_p2.generation).receipt
+        assert r_pdf is not None
         assert r_pdf.status is ExportStatus.VERIFIED
         pdf_text = "\n".join((p.extract_text() or "") for p in PdfReader(str(pdf_out_path)).pages)
         assert service.engine.count_actionable_hits(pdf_text) == 0
@@ -636,7 +647,10 @@ def test_cross_format_docx_exports_boundary_and_ui_controls(
         service.get_review(st_paste.generation)
         service.confirm_review(st_paste.generation, [])
         paste_docx = tmp_path / "paste_to_docx.docx"
-        r_docx = service.export_document(st_paste.generation, "docx", paste_docx)
+        service.export_document(st_paste.generation, "docx", paste_docx)
+        service.wait_for_idle()
+        r_docx = service.operation_status(st_paste.generation).receipt
+        assert r_docx is not None
         assert r_docx.status is ExportStatus.VERIFIED
         re_paste = import_docx_file(paste_docx)
         assert service.engine.analyze_document(re_paste).findings == ()

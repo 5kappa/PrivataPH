@@ -548,6 +548,44 @@ def launch_app(*, self_test: bool = False) -> tuple[int, dict[str, Any]]:
 
             step_next = window.evaluate_js("window.__privataphNextTraceStep()")
             step_reset = window.evaluate_js("window.__privataphResetTraceStep()")
+            # Exercise the real export buttons and status polling without a native save dialog.
+            with tempfile.TemporaryDirectory(prefix="privataph-export-self-test-") as output_dir:
+                output_path = Path(output_dir) / "sanitized.txt"
+                save_txt_file = dialog_provider.save_txt_file
+                dialog_provider.save_txt_file = lambda _name: output_path
+                try:
+                    window.evaluate_js(
+                        "document.getElementById('chk-review-confirmed').checked = true;"
+                        "document.getElementById('chk-review-confirmed').dispatchEvent(new Event('change'));"
+                        "document.getElementById('btn-confirm-review').click();"
+                    )
+                    deadline = time.monotonic() + 10.0
+                    while time.monotonic() < deadline:
+                        if window.evaluate_js("!document.getElementById('btn-export-txt').disabled"):
+                            break
+                        time.sleep(0.05)
+                    else:
+                        raise RuntimeError("Review confirmation did not enable export.")
+                    window.evaluate_js("document.getElementById('btn-export-txt').click()")
+                    deadline = time.monotonic() + 10.0
+                    while time.monotonic() < deadline:
+                        if window.evaluate_js("!document.getElementById('export-receipt-box').hidden"):
+                            break
+                        time.sleep(0.05)
+                    else:
+                        raise RuntimeError("Background export receipt did not appear in UI.")
+                    receipt_text = window.evaluate_js(
+                        "document.getElementById('export-receipt-box').textContent"
+                    )
+                    export_ui_verified = (
+                        "VERIFIED (TXT)" in receipt_text
+                        and output_path.read_text(encoding="utf-8").count("[REDACTED]") == 3
+                        and service.engine.count_actionable_hits(output_path.read_text(encoding="utf-8")) == 0
+                        and not list(Path(output_dir).glob(".privataph-tmp-*"))
+                    )
+                finally:
+                    service.wait_for_idle()
+                    dialog_provider.save_txt_file = save_txt_file
             closed_ok = window.evaluate_js("window.__privataphCloseForTest()")
             dom_after_close = window.evaluate_js("window.__privataphInspectDomWipeForTest()")
             dom_wiped_after_close = False
@@ -596,6 +634,7 @@ def launch_app(*, self_test: bool = False) -> tuple[int, dict[str, Any]]:
                 "trace_total": trace_state.get("traceTotal"),
                 "trace_step_next": step_next,
                 "trace_step_reset": step_reset,
+                "export_ui_verified": export_ui_verified,
                 "closed_ok": closed_ok,
                 "dom_wiped_after_close": dom_wiped_after_close,
                 "final_review_loaded": final_state.get("reviewLoaded") if isinstance(final_state, dict) else None,
@@ -625,6 +664,7 @@ def launch_app(*, self_test: bool = False) -> tuple[int, dict[str, Any]]:
                 and (trace_state.get("traceTotal") or 0) > 1
                 and step_next == 1
                 and step_reset == 0
+                and export_ui_verified
                 and closed_ok is True
                 and dom_wiped_after_close is True
                 and isinstance(final_state, dict)

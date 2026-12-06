@@ -296,7 +296,7 @@ class PrivataPHBridge:
             )
 
     def export(self, generation: int, format: str = "txt") -> dict[str, Any]:
-        """Verify review gates, ask Python for destination, and export sanitized output."""
+        """Select a safe destination and return accepted background-export status."""
         gen_arg = generation if type(generation) is int else None
         try:
             self._service.check_export_preconditions(generation, format)
@@ -326,13 +326,13 @@ class PrivataPHBridge:
                     return _ok_envelope({"cancelled": True}, generation=generation)
                 allow_overwrite = True
 
-            receipt = self._service.export_document(
+            status = self._service.export_document(
                 generation,
                 format,
                 destination,
                 allow_overwrite=allow_overwrite,
             )
-            return _ok_envelope(receipt.to_dict(), generation=generation)
+            return _ok_envelope(status.to_dict(), generation=generation)
         except ServiceError as exc:
             return _err_envelope(exc.code, exc.safe_message, generation=gen_arg)
         except Exception:
