@@ -221,27 +221,29 @@ def test_pdf_coverage_warning_gates_mixed_and_embedded_images(tmp_path: Path) ->
             service.confirm_review(st_blk.generation, [])
         assert blk_err.value.code == "BLOCKING_WARNINGS_PRESENT"
 
-        # 2. Text page with embedded image -> ACKNOWLEDGEABLE PDF_EMBEDDED_IMAGES_NOT_INSPECTED
-        st_ack = service.open_file_path(PHASE4_DIR / "text_with_embedded_logo.pdf")
+        # 2. Unexamined embedded images block export even if acknowledged.
+        image_path = PHASE4_DIR / "text_with_embedded_logo.pdf"
+        image_doc = import_pdf_file(image_path)
+        assert any(
+            w.code == "PDF_EMBEDDED_IMAGES_NOT_INSPECTED"
+            and w.severity is WarningSeverity.BLOCKING
+            for w in image_doc.warnings
+        )
+        st_ack = service.open_file_path(image_path)
         service.wait_for_idle()
         rev_ack = service.get_review(st_ack.generation)
-        assert rev_ack["has_blocking_warnings"] is False
-        assert rev_ack["acknowledgeable_warning_codes"] == ["PDF_EMBEDDED_IMAGES_NOT_INSPECTED"]
-        with pytest.raises(ServiceError) as unack_err:
-            service.confirm_review(st_ack.generation, [])
-        assert unack_err.value.code == "UNACKNOWLEDGED_WARNINGS"
-
-        confirmed = service.confirm_review(
-            st_ack.generation, ["PDF_EMBEDDED_IMAGES_NOT_INSPECTED"]
-        )
-        assert confirmed["confirmed"] is True
-
-        out_pdf = tmp_path / "ack_sanitized.pdf"
-        receipt = service.export_document(st_ack.generation, "pdf", out_pdf)
-        assert receipt.status is ExportStatus.EXPORTED_WITH_WARNINGS
-        assert receipt.output_format == "pdf"
-        assert receipt.warning_codes == ("PDF_EMBEDDED_IMAGES_NOT_INSPECTED",)
-        assert receipt.redaction_count == 1
+        assert rev_ack["has_blocking_warnings"] is True
+        assert rev_ack["acknowledgeable_warning_codes"] == []
+        for acknowledgements in ([], ["PDF_EMBEDDED_IMAGES_NOT_INSPECTED"]):
+            with pytest.raises(ServiceError) as blocked:
+                service.confirm_review(st_ack.generation, acknowledgements)
+            assert blocked.value.code == "BLOCKING_WARNINGS_PRESENT"
+            for fmt in ("txt", "pdf", "docx"):
+                destination = tmp_path / f"blocked.{fmt}"
+                with pytest.raises(ServiceError) as export_error:
+                    service.export_document(st_ack.generation, fmt, destination)
+                assert export_error.value.code == "REVIEW_NOT_CONFIRMED"
+                assert not destination.exists()
 
         # 3. Text-bearing PDF annotation -> BLOCKING PDF_UNEXAMINED_ANNOTATIONS
         ann_buf = io.BytesIO()

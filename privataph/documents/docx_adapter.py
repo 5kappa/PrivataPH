@@ -1027,7 +1027,7 @@ def import_docx_bytes(
         warnings.append(
             DocumentWarning(
                 code="DOCX_EMBEDDED_IMAGES_NOT_INSPECTED",
-                severity=WarningSeverity.ACKNOWLEDGEABLE,
+                severity=WarningSeverity.BLOCKING,
                 message=(
                     "Embedded images or drawings are not inspected because OCR is out of scope."
                 ),

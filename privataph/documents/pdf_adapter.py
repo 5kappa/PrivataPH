@@ -811,7 +811,7 @@ def import_pdf_bytes(
         warnings.append(
             DocumentWarning(
                 code="PDF_EMBEDDED_IMAGES_NOT_INSPECTED",
-                severity=WarningSeverity.ACKNOWLEDGEABLE,
+                severity=WarningSeverity.BLOCKING,
                 message=(
                     f"Embedded images on page(s) {page_nums} are not inspected because "
                     "OCR is out of scope."

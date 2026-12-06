@@ -335,7 +335,7 @@ def test_docx_adapter_eligibility_rejections_and_limits(tmp_path: Path) -> None:
         service.shutdown()
 
 
-def test_docx_coverage_warnings_blocking_and_acknowledgeable(tmp_path: Path) -> None:
+def test_docx_coverage_warnings_block_export(tmp_path: Path) -> None:
     service = PrivataPHService()
     try:
         # 1. Phase 2 unsupported_structures.docx -> header, footnotes, nested table (all BLOCKING)
@@ -414,29 +414,29 @@ def test_docx_coverage_warnings_blocking_and_acknowledgeable(tmp_path: Path) -> 
             for w in sdt_doc.warnings
         )
 
-        # 6. Embedded image alongside body text -> ACKNOWLEDGEABLE -> EXPORTED_WITH_WARNINGS
-        st_img = service.open_file_path(PHASE5_DIR / "text_with_embedded_image.docx")
+        # 6. Unexamined embedded images block export even if acknowledged.
+        image_path = PHASE5_DIR / "text_with_embedded_image.docx"
+        image_doc = import_docx_file(image_path)
+        assert any(
+            w.code == "DOCX_EMBEDDED_IMAGES_NOT_INSPECTED"
+            and w.severity is WarningSeverity.BLOCKING
+            for w in image_doc.warnings
+        )
+        st_img = service.open_file_path(image_path)
         service.wait_for_idle()
         rev_img = service.get_review(st_img.generation)
-        assert rev_img["has_blocking_warnings"] is False
-        assert rev_img["acknowledgeable_warning_codes"] == [
-            "DOCX_EMBEDDED_IMAGES_NOT_INSPECTED"
-        ]
-        with pytest.raises(ServiceError) as unack_err:
-            service.confirm_review(st_img.generation, [])
-        assert unack_err.value.code == "UNACKNOWLEDGED_WARNINGS"
-
-        confirmed = service.confirm_review(
-            st_img.generation, ["DOCX_EMBEDDED_IMAGES_NOT_INSPECTED"]
-        )
-        assert confirmed["confirmed"] is True
-
-        out_docx = tmp_path / "ack_sanitized.docx"
-        receipt = service.export_document(st_img.generation, "docx", out_docx)
-        assert receipt.status is ExportStatus.EXPORTED_WITH_WARNINGS
-        assert receipt.output_format == "docx"
-        assert receipt.warning_codes == ("DOCX_EMBEDDED_IMAGES_NOT_INSPECTED",)
-        assert receipt.redaction_count == 1
+        assert rev_img["has_blocking_warnings"] is True
+        assert rev_img["acknowledgeable_warning_codes"] == []
+        for acknowledgements in ([], ["DOCX_EMBEDDED_IMAGES_NOT_INSPECTED"]):
+            with pytest.raises(ServiceError) as blocked:
+                service.confirm_review(st_img.generation, acknowledgements)
+            assert blocked.value.code == "BLOCKING_WARNINGS_PRESENT"
+            for fmt in ("txt", "pdf", "docx"):
+                destination = tmp_path / f"blocked.{fmt}"
+                with pytest.raises(ServiceError) as export_error:
+                    service.export_document(st_img.generation, fmt, destination)
+                assert export_error.value.code == "REVIEW_NOT_CONFIRMED"
+                assert not destination.exists()
     finally:
         service.shutdown()
 
