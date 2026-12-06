@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrivataPH — Local Philippine Identifier Redaction</title>
+<style>
+/*__PRIVATAPH_STYLES__*/
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-top">
+      <div>
+        <h1>PrivataPH</h1>
+        <p class="subtitle">Local-first Philippine identifier redaction using formally constructed finite automata</p>
+      </div>
+      <div class="catalog-meta">
+        <span>Catalog: <code id="meta-catalog-version">-</code></span>
+        <span>Compiler: <code id="meta-compiler-version">-</code></span>
+        <span>Session Gen: <code id="meta-generation">0</code></span>
+        <span>Status: <strong id="meta-status-badge" class="badge badge-idle">IDLE</strong></span>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="tab-bar" role="tablist" aria-label="Workspace Views">
+        <button id="tab-btn-review" type="button" role="tab" aria-selected="true" aria-controls="panel-review" class="tab-btn active">Review &amp; Redact</button>
+        <button id="tab-btn-automata" type="button" role="tab" aria-selected="false" aria-controls="panel-automata" class="tab-btn">Automata Walkthrough &amp; Trace</button>
+      </div>
+      <div class="action-bar">
+        <button id="btn-open-file" type="button">Open UTF-8 TXT…</button>
+        <button id="btn-cancel-op" type="button" disabled>Cancel</button>
+        <button id="btn-close-doc" type="button" disabled>Close Document</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="error-banner" class="banner banner-error" role="alert" hidden></div>
+  <div id="info-banner" class="banner banner-info" role="status" hidden></div>
+
+  <main class="main-shell">
+    <!-- REVIEW TAB -->
+    <section id="panel-review" role="tabpanel" aria-labelledby="tab-btn-review">
+      <div class="card input-card">
+        <div class="card-header">
+          <h2>1. Paste Plain Text or Open UTF-8 TXT</h2>
+          <span id="limits-hint" class="muted">Local ephemeral session — nothing is uploaded or saved to browser storage.</span>
+        </div>
+        <label for="paste-input" class="sr-only">Paste document text</label>
+        <textarea id="paste-input" rows="5" placeholder="Paste plain text here (e.g., TIN, PhilSys PCN, SSS, PhilHealth PIN, Pag-IBIG MID, or PH Mobile numbers)..."></textarea>
+        <div class="input-actions">
+          <button id="btn-analyze-paste" type="button" class="primary">Analyze Pasted Text</button>
+          <button id="btn-clear-paste" type="button">Clear Input Box</button>
+          <span id="op-progress-text" class="muted">Ready.</span>
+        </div>
+      </div>
+
+      <div id="warnings-card" class="card warnings-card" hidden>
+        <h2>Coverage &amp; Import Warnings</h2>
+        <ul id="warnings-list" class="warnings-list"></ul>
+      </div>
+
+      <div class="review-grid">
+        <section class="card" aria-label="Normalized Input Preview">
+          <div class="card-header">
+            <h2>2. Normalized Input (Highlighted Spans)</h2>
+            <span id="review-source-meta" class="muted">No active document</span>
+          </div>
+          <div id="highlighted-preview" class="text-preview" tabindex="0">No active document loaded.</div>
+        </section>
+
+        <section class="card" aria-label="Sanitized Output Preview">
+          <div class="card-header">
+            <h2>3. Sanitized Logical Preview</h2>
+            <span id="review-counts" class="muted">0 findings</span>
+          </div>
+          <pre id="sanitized-preview" class="text-preview" tabindex="0">No sanitized preview yet.</pre>
+        </section>
+      </div>
+
+      <section class="card" aria-label="Reviewable Findings">
+        <div class="card-header">
+          <h2>4. Reviewable Findings (Read-Only, All Accepting Formats Preserved)</h2>
+          <span class="muted">Masking uses [REDACTED] for all format-and-boundary matches; labels refine classification only.</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Line / Span</th>
+                <th>Possible Format Matches (All Tags)</th>
+                <th>Classification</th>
+                <th>Evidence</th>
+                <th>Mask</th>
+                <th>Trace</th>
+              </tr>
+            </thead>
+            <tbody id="findings-tbody">
+              <tr><td colspan="7" class="muted">No findings yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card export-gate-card" aria-label="Review Confirmation and Export Gate">
+        <h2>5. Informed Review Confirmation &amp; Non-Destructive TXT Export</h2>
+        <div class="gate-controls">
+          <label class="checkbox-row">
+            <input id="chk-review-confirmed" type="checkbox" disabled>
+            <span>I have reviewed all findings, possible format matches, and any coverage warnings above.</span>
+          </label>
+          <button id="btn-confirm-review" type="button" disabled>Confirm Review</button>
+          <button id="btn-export-txt" type="button" class="primary" disabled>Export Sanitized TXT…</button>
+        </div>
+        <div id="export-receipt-box" class="receipt-box" hidden></div>
+      </section>
+    </section>
+
+    <!-- AUTOMATA TAB -->
+    <section id="panel-automata" role="tabpanel" aria-labelledby="tab-btn-automata" hidden>
+      <div class="card automata-controls-card">
+        <div class="automata-selectors">
+          <label>
+            Pattern / Machine:
+            <select id="select-pattern"></select>
+          </label>
+          <label>
+            Compilation Stage:
+            <select id="select-stage">
+              <option value="epsilon_nfa">1. Thompson ε-NFA</option>
+              <option value="dfa">2. Determinized DFA (Subset)</option>
+              <option value="completed_dfa">3. Completed DFA (Dead State)</option>
+              <option value="minimized_dfa" selected>4. Minimized Tagged DFA</option>
+            </select>
+          </label>
+        </div>
+        <div id="pattern-meta-summary" class="meta-strip">Loading pattern metadata…</div>
+        <div id="pipeline-summary-strip" class="pipeline-strip"></div>
+      </div>
+
+      <div class="automata-grid">
+        <section class="card" aria-label="Automaton Graph">
+          <div class="card-header">
+            <h2 id="graph-title">Automaton Diagram</h2>
+            <span id="graph-counts" class="muted">-</span>
+          </div>
+          <div id="graph-suppressed-notice" class="banner banner-info" hidden></div>
+          <div id="cy" aria-label="Automaton state graph"></div>
+          <div class="graph-legend muted">
+            <span><strong>Blue border:</strong> Start</span>
+            <span><strong>Green double border:</strong> Accepting</span>
+            <span><strong>Dashed gray:</strong> Dead state</span>
+            <span><strong>Amber:</strong> Active trace state/edge</span>
+          </div>
+        </section>
+
+        <aside class="card" aria-label="Bounded Runtime Trace">
+          <div class="card-header">
+            <h2>Bounded Runtime Trace</h2>
+            <span id="trace-machine-badge" class="muted">No active trace</span>
+          </div>
+          <div class="trace-selector-row">
+            <label>
+              Trace Scope:
+              <select id="select-trace-scope" disabled>
+                <option value="">Document Trace</option>
+              </select>
+            </label>
+            <span id="trace-counts" class="muted">0 / 0 events</span>
+          </div>
+          <div id="trace-mismatch-notice" class="banner banner-info" hidden></div>
+          <div class="trace-controls">
+            <button id="btn-trace-prev" type="button" disabled>Previous</button>
+            <button id="btn-trace-play" type="button" disabled>Play</button>
+            <button id="btn-trace-next" type="button" disabled>Next</button>
+            <button id="btn-trace-reset" type="button" disabled>Reset</button>
+          </div>
+          <div class="status-box">
+            <div>Step: <strong id="trace-step-label">-</strong></div>
+            <div>Controller: <code id="trace-ctrl">-</code> | Buffer len: <code id="trace-buf-len">-</code></div>
+            <div>DFA Transition: <code id="trace-transition">-</code></div>
+            <div>Action: <code id="trace-action">-</code></div>
+            <div>Accepting Tags: <code id="trace-tags">-</code></div>
+          </div>
+          <ol id="trace-list" class="trace-list"></ol>
+        </aside>
+      </div>
+
+      <section class="card" aria-label="Bounded Transition Table">
+        <div class="card-header">
+          <h2>Transition Table</h2>
+          <span id="table-counts" class="muted">-</span>
+        </div>
+        <div class="table-wrap table-wrap-sm">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>From State</th>
+                <th>Symbol / ε</th>
+                <th>To State</th>
+                <th>Target Accepting Tags</th>
+              </tr>
+            </thead>
+            <tbody id="transition-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p id="privacy-notice-text"></p>
+    <p id="privacy-supporting-text" class="muted"></p>
+  </footer>
+
+<script>
+/*__PRIVATAPH_CYTOSCAPE_JS__*/
+</script>
+<script>
+/*__PRIVATAPH_APP_JS__*/
+</script>
+</body>
+</html>

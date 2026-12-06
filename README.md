@@ -5,20 +5,17 @@ selected Philippine identifier formats. Its educational core constructs and
 explains regular-expression syntax trees, tagged finite automata, and deterministic
 redaction rather than delegating recognition to a platform regex engine.
 
-**Status:** Phases 0, 1, and 2 feasibility gates passed on Windows 11 x64 (`uv 0.13.9`, managed `CPython 3.13.18 x64`, Evergreen WebView2 `158.0.4370.61`). `uv.lock` is promoted from provisional to a verified dependency lock for the tested feasibility stack, and Cytoscape.js `3.35.0` and static Noto Sans `2.015` assets are vendored under [assets/vendor/](assets/vendor/ASSETS.md). Formal automata core, production adapters/exporters, and full desktop UI are not implemented yet.
+**Status:** Phase 3B vertical milestone (YAML catalog, formal automata compiler, bounded Mealy redaction controller, decoupled classification resolver, Paste/UTF-8 TXT ingestion, verified non-destructive TXT export, and offline pywebview desktop UI) passes on Windows 11 x64 (`uv 0.13.9`, managed `CPython 3.13.18 x64`, Evergreen WebView2 `158.0.4370.61`). `uv.lock` is verified and Cytoscape.js `3.35.0` and static Noto Sans `2.015` assets are vendored under [assets/vendor/](assets/vendor/ASSETS.md). Production PDF and DOCX adapters/exporters remain scheduled for Phases 4–5.
 
 ## Begin development
 
-Start with [the next implementation task](docs/IMPLEMENTATION_PLAN.md#start-here-next-time):
-Phases 1 (desktop UI feasibility) and 2 (PDF/DOCX/TXT/ReportLab adapter feasibility)
-have passed; the next milestone is Phase 3 (formal automata core, YAML catalog,
-review gates, and paste/TXT vertical slice).
+Start with [the implementation plan](docs/IMPLEMENTATION_PLAN.md#start-here-next-time):
+Phase 3B (Paste/UTF-8 TXT end-to-end vertical milestone) is complete; Phases 4 (PDF) and 5 (DOCX) are next.
 The delivery target is a working app on a prepared demonstration machine;
 portable packaging and installation-free deployment are optional future work.
-The selected target is Windows 11 x64. No full application run or build commands
-exist yet; verified setup and feasibility commands are listed below.
+The selected target is Windows 11 x64. Verified setup, launch, and test commands are listed below.
 
-### Tested development environment (Phases 0–2 verified)
+### Tested development environment (Phases 0–3B verified)
 
 - **Target platform verified:** Windows 11 x64 (`AMD64`), Evergreen WebView2 `158.0.4370.61`
 - **Tooling and runtime:** `uv 0.13.9` and uv-managed standard (non-freethreaded) `CPython 3.13.18 x64`
@@ -31,12 +28,16 @@ exist yet; verified setup and feasibility commands are listed below.
   ```
   - Runtime-only sync (excluding dev/test dependencies): `uv sync --locked --no-dev`
   - If an older global `uv` installation cannot be updated in place (e.g., locked by running `uv`/`uvx` processes), run `uvx --from uv==0.13.9 uv <command>` with the same arguments.
-- **Verified feasibility checks (Windows PowerShell):**
+- **Launch the desktop application (Windows PowerShell):**
   ```powershell
-  .\.venv\Scripts\python.exe spikes/phase1_ui_feasibility.py --self-test
+  .\.venv\Scripts\python.exe -m privataph
+  ```
+- **Verified checks (Windows PowerShell):**
+  ```powershell
+  .\.venv\Scripts\python.exe -m privataph --self-test
   .\.venv\Scripts\pytest.exe -v
   ```
-- **Current scope note:** Passing Phases 1–2 confirms WebView2/pywebview bridge launch and temp-profile cleanup plus synthetic TXT/PDF/DOCX/ReportLab library feasibility. No full application run/build command, formal-core suite, or demonstration rehearsal exists yet.
+- **Current scope note:** Phase 3B verifies Paste and UTF-8 `.txt` ingestion, the formal automata compiler and bounded Mealy controller, decoupled classification, review/acknowledgement gates, verified TXT export, and the offline `pywebview` UI. Production PDF/DOCX adapters and PDF export remain pending Phases 4–5.
 
 ## Documentation and reading order
 
