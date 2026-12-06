@@ -67,16 +67,30 @@ def test_zero_regex_imports_and_sanitized_exporter_boundary() -> None:
                         f"{py_file} imports from forbidden regex module {node.module!r}"
                     )
 
-    # Exporter boundary: must never import NormalizedDocument or text_adapter/pdf/docx/ui/bridge modules
+    # Exporter boundary: must never import NormalizedDocument or text_adapter/pdf_adapter/docx/ui/bridge modules
     exporter_files = sorted((REPO_ROOT / "privataph" / "exporters").glob("*.py"))
     for py_file in exporter_files:
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    assert not alias.name.startswith(("privataph.ui", "privataph.bridge", "privataph.documents.text_adapter"))
+                    assert not alias.name.startswith(
+                        (
+                            "privataph.ui",
+                            "privataph.bridge",
+                            "privataph.documents.text_adapter",
+                            "privataph.documents.pdf_adapter",
+                        )
+                    )
             elif isinstance(node, ast.ImportFrom) and node.module is not None:
-                assert not node.module.startswith(("privataph.ui", "privataph.bridge", "privataph.documents.text_adapter"))
+                assert not node.module.startswith(
+                    (
+                        "privataph.ui",
+                        "privataph.bridge",
+                        "privataph.documents.text_adapter",
+                        "privataph.documents.pdf_adapter",
+                    )
+                )
                 if node.module.startswith("privataph.documents"):
                     imported_names = {alias.name for alias in node.names}
                     assert "NormalizedDocument" not in imported_names

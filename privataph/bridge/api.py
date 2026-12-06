@@ -13,7 +13,13 @@ class DialogProvider(Protocol):
 
     def open_txt_file(self) -> Path | None: ...
 
+    def open_pdf_file(self) -> Path | None: ...
+
+    def open_file(self, file_filter: str = "all") -> Path | None: ...
+
     def save_txt_file(self, suggested_name: str) -> Path | None: ...
+
+    def save_pdf_file(self, suggested_name: str) -> Path | None: ...
 
     def confirm_overwrite(self, filename: str) -> bool: ...
 
@@ -28,14 +34,31 @@ class WebViewDialogProvider:
         self._window = window
 
     def open_txt_file(self) -> Path | None:
+        return self.open_file("txt")
+
+    def open_pdf_file(self) -> Path | None:
+        return self.open_file("pdf")
+
+    def open_file(self, file_filter: str = "all") -> Path | None:
         if self._window is None:
             raise ServiceError("WINDOW_UNAVAILABLE", "Desktop window is not active.")
         import webview
 
+        if file_filter == "pdf":
+            file_types = ("PDF Documents (*.pdf)",)
+        elif file_filter == "txt":
+            file_types = ("UTF-8 Text Files (*.txt)",)
+        else:
+            file_types = (
+                "Supported Documents (*.txt;*.pdf)",
+                "PDF Documents (*.pdf)",
+                "UTF-8 Text Files (*.txt)",
+            )
+
         result = self._window.create_file_dialog(
             webview.FileDialog.OPEN,
             allow_multiple=False,
-            file_types=("UTF-8 Text Files (*.txt)",),
+            file_types=file_types,
         )
         return _first_dialog_path(result)
 
@@ -48,6 +71,18 @@ class WebViewDialogProvider:
             webview.FileDialog.SAVE,
             save_filename=suggested_name,
             file_types=("UTF-8 Text Files (*.txt)",),
+        )
+        return _first_dialog_path(result)
+
+    def save_pdf_file(self, suggested_name: str) -> Path | None:
+        if self._window is None:
+            raise ServiceError("WINDOW_UNAVAILABLE", "Desktop window is not active.")
+        import webview
+
+        result = self._window.create_file_dialog(
+            webview.FileDialog.SAVE,
+            save_filename=suggested_name,
+            file_types=("PDF Documents (*.pdf)",),
         )
         return _first_dialog_path(result)
 
@@ -126,10 +161,23 @@ class PrivataPHBridge:
         except Exception:
             return _err_envelope("INTERNAL_ERROR", "Unable to load catalog summary.")
 
-    def open_file(self) -> dict[str, Any]:
+    def open_file(self, file_filter: str = "all") -> dict[str, Any]:
         """Open a native file dialog on Python's side and start import/analysis."""
         try:
-            selected = self._dialog_provider.open_txt_file()
+            if not isinstance(file_filter, str) or file_filter not in ("all", "txt", "pdf"):
+                return _err_envelope(
+                    "INVALID_ARGUMENT",
+                    "File filter must be one of: all, txt, pdf.",
+                )
+            if file_filter == "pdf" and hasattr(self._dialog_provider, "open_pdf_file"):
+                selected = self._dialog_provider.open_pdf_file()
+            elif file_filter == "txt" and hasattr(self._dialog_provider, "open_txt_file"):
+                selected = self._dialog_provider.open_txt_file()
+            elif hasattr(self._dialog_provider, "open_file"):
+                selected = self._dialog_provider.open_file(file_filter)
+            else:
+                selected = self._dialog_provider.open_txt_file()
+
             if selected is None:
                 return _ok_envelope({"cancelled": True})
             status = self._service.open_file_path(selected)
@@ -228,7 +276,10 @@ class PrivataPHBridge:
         gen_arg = generation if type(generation) is int else None
         try:
             self._service.check_export_preconditions(generation, format)
-            destination = self._dialog_provider.save_txt_file("sanitized-document.txt")
+            if format == "pdf":
+                destination = self._dialog_provider.save_pdf_file("sanitized-document.pdf")
+            else:
+                destination = self._dialog_provider.save_txt_file("sanitized-document.txt")
             if destination is None:
                 return _ok_envelope({"cancelled": True}, generation=generation)
 

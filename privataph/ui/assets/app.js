@@ -191,6 +191,7 @@
     chkReview.disabled = true;
     el("btn-confirm-review").disabled = true;
     el("btn-export-txt").disabled = true;
+    el("btn-export-pdf").disabled = true;
     el("btn-cancel-op").disabled = true;
     el("btn-close-doc").disabled = true;
 
@@ -239,16 +240,37 @@
       findingsByUnit[f.unit_id].push(f);
     }
 
+    var lastPageIndex = null;
     for (var u = 0; u < data.units.length; u += 1) {
       var unit = data.units[u];
+      var unitPageIdx = (unit.anchors && unit.anchors.length && unit.anchors[0].page_index !== null && unit.anchors[0].page_index !== undefined)
+        ? unit.anchors[0].page_index
+        : null;
+      if (unitPageIdx !== null && unitPageIdx !== lastPageIndex) {
+        var pageDiv = document.createElement("div");
+        pageDiv.className = "page-divider";
+        pageDiv.textContent = "Page " + String(unitPageIdx + 1);
+        container.appendChild(pageDiv);
+        lastPageIndex = unitPageIdx;
+      }
+
       var lineDiv = document.createElement("div");
       lineDiv.className = "preview-line";
       lineDiv.setAttribute("data-unit-id", unit.unit_id);
 
       var numSpan = document.createElement("span");
       numSpan.className = "line-num";
-      numSpan.textContent = String(u + 1) + ": ";
+      numSpan.textContent = unitPageIdx !== null
+        ? "P" + String(unitPageIdx + 1) + "\u00b7" + String(u + 1) + ": "
+        : String(u + 1) + ": ";
       lineDiv.appendChild(numSpan);
+
+      if (unit.soft_joins && unit.soft_joins.length > 0) {
+        var wrapBadge = document.createElement("span");
+        wrapBadge.className = "wrap-badge";
+        wrapBadge.textContent = "[wrapped]";
+        lineDiv.appendChild(wrapBadge);
+      }
 
       var unitFindings = findingsByUnit[unit.unit_id] || [];
       unitFindings.sort(function (a, b) {
@@ -299,6 +321,9 @@
       strong.textContent = "[" + w.severity + "] " + w.code + ": ";
       textDiv.appendChild(strong);
       textDiv.appendChild(document.createTextNode(w.message));
+      if (w.anchor && w.anchor.page_index !== null && w.anchor.page_index !== undefined) {
+        textDiv.appendChild(document.createTextNode(" (Page " + String(w.anchor.page_index + 1) + ")"));
+      }
       li.appendChild(textDiv);
 
       if (w.severity === "ACKNOWLEDGEABLE") {
@@ -342,7 +367,15 @@
       tr.appendChild(tdId);
 
       var tdSpan = document.createElement("td");
-      var anchorInfo = f.anchors && f.anchors.length ? "line " + String((f.anchors[0].line_index || 0) + 1) : f.unit_id;
+      var anchorInfo = f.unit_id;
+      if (f.anchors && f.anchors.length) {
+        var firstAnchor = f.anchors[0];
+        if (firstAnchor.page_index !== null && firstAnchor.page_index !== undefined) {
+          anchorInfo = "page " + String(firstAnchor.page_index + 1) + " (" + String(firstAnchor.precision || "REGION") + ")";
+        } else if (firstAnchor.line_index !== null && firstAnchor.line_index !== undefined) {
+          anchorInfo = "line " + String(firstAnchor.line_index + 1);
+        }
+      }
       tdSpan.textContent = anchorInfo + " [" + String(f.start) + ", " + String(f.end) + ")";
       tr.appendChild(tdSpan);
 
@@ -391,6 +424,7 @@
     if (!reviewData) {
       el("btn-confirm-review").disabled = true;
       el("btn-export-txt").disabled = true;
+      el("btn-export-pdf").disabled = true;
       return;
     }
     var hasBlocking = Boolean(reviewData.has_blocking_warnings);
@@ -406,6 +440,7 @@
     el("chk-review-confirmed").disabled = hasBlocking;
     el("btn-confirm-review").disabled = hasBlocking || !reviewChecked || !allAcked;
     el("btn-export-txt").disabled = hasBlocking || !reviewData.review_confirmed;
+    el("btn-export-pdf").disabled = hasBlocking || !reviewData.review_confirmed;
   }
 
   function populateTraceScopeDropdown(data) {
@@ -798,10 +833,17 @@
       window.__PRIVATAPH_STATE__.reviewLoaded = true;
       window.__PRIVATAPH_STATE__.findingCount = data.findings.length;
 
-      setText(
-        "review-source-meta",
-        data.source_format.toUpperCase() + " (" + data.adapter_name + " v" + data.adapter_version + ")"
-      );
+      var sourceMetaText = data.source_format.toUpperCase() +
+        " (" + data.adapter_name + " v" + data.adapter_version + ") — " +
+        String(data.summary.unit_count) + " unit(s)";
+      if (data.source_format === "pdf") {
+        sourceMetaText =
+          "PDF (" + data.adapter_name + " v" + data.adapter_version + ") — " +
+          String(data.summary.page_count || 0) + " page(s), " +
+          String(data.summary.unit_count) + " unit(s), " +
+          String(data.summary.soft_join_count || 0) + " visual wrap(s)";
+      }
+      setText("review-source-meta", sourceMetaText);
       setText(
         "review-counts",
         String(data.summary.finding_count) + " findings (" +
@@ -949,7 +991,13 @@
   el("btn-open-file").addEventListener("click", function () {
     var api = getApi();
     if (!api) { return; }
-    api.open_file().then(handleSubmissionResponse);
+    api.open_file("txt").then(handleSubmissionResponse);
+  });
+
+  el("btn-open-pdf").addEventListener("click", function () {
+    var api = getApi();
+    if (!api) { return; }
+    api.open_file("pdf").then(handleSubmissionResponse);
   });
 
   el("btn-cancel-op").addEventListener("click", function () {
@@ -1004,14 +1052,14 @@
       hideError();
       reviewData.review_confirmed = true;
       updateConfirmGateState();
-      showInfo("Review confirmed. You may now export sanitized TXT.");
+      showInfo("Review confirmed. You may now export sanitized TXT or PDF.");
     });
   });
 
-  el("btn-export-txt").addEventListener("click", function () {
+  function handleExportFormat(fmt) {
     var api = getApi();
     if (!api || !activeGeneration) { return; }
-    api.export(activeGeneration, "txt").then(function (resp) {
+    api.export(activeGeneration, fmt).then(function (resp) {
       if (!resp || !resp.ok) {
         showError(resp && resp.error ? resp.error.message : "Export failed.");
         return;
@@ -1030,6 +1078,14 @@
         r.catalog_version + " (" + r.catalog_hash.slice(0, 12) + "…).";
       box.hidden = false;
     });
+  }
+
+  el("btn-export-txt").addEventListener("click", function () {
+    handleExportFormat("txt");
+  });
+
+  el("btn-export-pdf").addEventListener("click", function () {
+    handleExportFormat("pdf");
   });
 
   el("select-pattern").addEventListener("change", function () {

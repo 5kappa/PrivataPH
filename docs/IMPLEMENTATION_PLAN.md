@@ -1,28 +1,45 @@
 # PrivataPH Implementation Plan
 
 - **Updated:** 2026-12-06
-- **Status:** Phases 0, 1, and 2 complete on Windows 11 x64 (`uv.lock` promoted from provisional to passing for Phases 0–2); formal core and application implementation starts at Phase 3.
+- **Status:** Phases 0–4 complete on Windows 11 x64 (`uv.lock` verified); DOCX adapter/milestone starts at Phase 5.
 
 ## Start here next time
 
-Phases 0, 1 (desktop UI feasibility), and 2 (adapter/dependency feasibility) have
-passed on Windows 11 x64, and `uv.lock` is promoted from provisional to a
-verified dependency lock for the tested feasibility profile. There is still no
-formal automata core, catalog parser, production adapter/exporter, or full UI.
+Phases 0–4 (environment lock, desktop UI feasibility, adapter/dependency feasibility,
+Phase 3 formal automata core / Paste & TXT vertical milestone, and Phase 4 production
+PDF ingestion & sanitized PDF export) are complete and verified on Windows 11 x64.
 
-### Next task: Phase 3 — First vertical milestone
+### Next task: Phase 5 — DOCX milestone
 
-**Question:** Can the versioned YAML catalog, restricted expression parser,
-Thompson ε-NFA, subset construction, dead-state completion, tagged minimization,
-bounded whole-input transducer, classification resolver, review/acknowledgement
-gates, bounded educational views, paste/TXT ingestion, and TXT export run end to
-end with exact tagged equivalence and reference-controller checks?
+**Question:** Can body paragraphs and ordinary non-nested DOCX tables—including
+the `ADJACENT_TABLE_LABEL` relationship and narrow `lxml`/ZIP coverage checks
+for unsupported headers, footers, footnotes, endnotes, and nested tables—run
+end to end through the same formal automata core, review gate, and TXT/PDF
+exporters?
 
 **Prerequisites:** Read [PATTERN_CATALOG.md](PATTERN_CATALOG.md),
-[ARCHITECTURE.md](ARCHITECTURE.md#5-catalog-and-data-contracts), and
+[ARCHITECTURE.md](ARCHITECTURE.md#6-preprocessing-and-output-rules), and
 [TESTING.md](TESTING.md), and sync the locked environment from the repository
-root (`uv sync --locked`, or `uvx --from uv==0.13.9 uv sync --locked` if an older
-global `uv` is active).
+root (`uv sync --locked`, or `uvx --from uv==0.13.9 uv sync --locked`).
+
+### Phase 4 verification record (2026-12-06)
+
+- **Production PDF ingestion adapter (`privataph/documents/pdf_adapter.py`, `pdfplumber==0.11.11`, `pypdf==7.1.1`):**
+  - Enforces preflight eligibility and structural checks cleanly without raw PII or path leakage: rejects malformed/non-PDF bytes (`PDF_MALFORMED`), encrypted/password-protected PDFs (`PDF_ENCRYPTED`), empty/zero-page PDFs (`PDF_EMPTY`), image-only/scanned PDFs (`PDF_IMAGE_ONLY`, zero OCR scope creep), text-empty PDFs (`PDF_EMPTY_TEXT`), page/character rotations (`PDF_ROTATED_UNSUPPORTED` via `/Rotate != 0` and glyph matrix/`upright` inspection), AcroForm/Widget fields (`PDF_FORM_UNSUPPORTED`), embedded file attachments (`PDF_ATTACHMENTS_UNSUPPORTED`), and multi-column/uncertain reading order (`PDF_UNCERTAIN_READING_ORDER`).
+  - Emits `BLOCKING` warnings for mixed image-only pages (`PDF_IMAGE_ONLY_PAGE`), text-bearing annotations (`PDF_UNEXAMINED_ANNOTATIONS`), and borderline uncertain hyphenated line splits (`PDF_UNCERTAIN_LINE_SPLIT`), and `ACKNOWLEDGEABLE` warnings for embedded images on text-bearing pages (`PDF_EMBEDDED_IMAGES_NOT_INSPECTED`).
+  - Retains `AnchorPrecision.REGION` page-and-bounding-box anchors (`page_index`, `bbox`, `container_id`) and `SoftJoin` records (`visual_line_wrap`, `hyphen_wrap_continuation`), while preserving `PARAGRAPH_BREAK` and `PAGE_BREAK` hard structural boundaries.
+- **Measured / fixture-calibrated PDF visual-wrap & multi-column geometry (`PdfGeometryConfig`):**
+  - Calibrated on A4 (`595.28 × 841.89 pt`) single-column and two-column fixtures using `Noto Sans 2.015` (`11 pt` body, `15 pt` leading) in `tests/fixtures/phase2_probes/ordinary_single_col.pdf` and `tests/fixtures/phase4_pdf/`:
+    - Extraction tolerances: `x_tolerance_pt = 3.0`, `y_tolerance_pt = 3.0`.
+    - Font & vertical continuity: `max_font_height_diff_ratio = 0.15`, `min_wrap_vertical_gap_ratio = -0.25`, `max_wrap_vertical_gap_ratio = 0.65`, `max_wrap_line_step_ratio = 1.65`.
+    - Margin & indentation: `max_left_margin_delta_pt = 6.0`, `max_first_line_indent_pt = 36.0`, `min_prose_span_page_ratio = 0.55`.
+    - Right-margin wrap & overflow proof: `min_wrap_line_fill_ratio = 0.65`, `wrap_overflow_tolerance_pt = 14.0` (verified to join visually wrapped labels, space-grouped mobile numbers, and hyphen-wrapped PCN/TIN tokens while keeping short standalone tight-spaced lines separated).
+    - Multi-column gutter rejection: `multi_col_min_gutter_pt = 36.0`, `multi_col_min_gutter_font_ratio = 3.0`, `multi_col_min_side_width_pt = 40.0`, `multi_col_min_aligned_rows = 2`.
+- **Sanitized-only PDF exporter (`privataph/exporters/pdf_exporter.py`, `reportlab==5.1.0` + `Noto Sans 2.015`):**
+  - Accepts only validated `SanitizedDocument` (never `NormalizedDocument` or source containers), runs pre-generation font glyph coverage checks (`PDF_FONT_COVERAGE_UNSUPPORTED`, leaving TXT export available), renders fresh A4 portrait pages (`20 mm` margins, `11 pt` / `15 pt` leading, XML-escaped, `embeddedHyphenation=0`, `splitLongWords=1`), writes to an operation-owned temp file in the destination directory, reopens via `pypdf` to verify exact Unicode-whitespace-stripped code-point equality and `count_actionable_hits == 0` rescan parity, and publishes atomically without modifying source files.
+- **Desktop UI & allowlisted bridge integration (`privataph/application/service.py`, `privataph/bridge/api.py`, `privataph/ui/assets/`):**
+  - Preserved the exact 11 allowlisted `PrivataPHBridge` methods (`open_file` accepts `"all" | "txt" | "pdf"`, `export` accepts `"txt" | "pdf"`), wired `Open PDF…` and `Export Sanitized PDF…` behind the mandatory review/warning-acknowledgement gate, and displays page/unit/visual-wrap metadata and page-scoped warnings/anchors without browser persistence.
+- **Still unverified (pending Phases 5–6):** Production DOCX adapter (`ADJACENT_TABLE_LABEL` and `lxml` coverage checks), measured hardware admission/memory limits (`ApplicationLimits.is_measured` remains `False` with provisional bounds), and offline end-to-end demonstration rehearsal.
 
 ### Phases 1 and 2 verification record (2026-12-06)
 
@@ -45,7 +62,7 @@ global `uv` is active).
 - **Suite & lock promotion:**
   - `.\.venv\Scripts\pytest.exe -v`: `10 passed in 2.71s`.
   - `uvx --from uv==0.13.9 uv lock --check` and `uvx --from uv==0.13.9 uv sync --locked`: exited `0` (29 locked entries, 28 packages checked; `uv.lock` SHA-256 `3C4EDDF81D20CF796FC71906DED0C734D9BB9B2D5A98AD9B8DC7623F17366688`).
-- **Still unverified (pending Phases 3–6):** Full UI tabs/review screens, formal catalog YAML parser and automata compiler/scanner/resolver, production PDF/DOCX adapters and exporters, fixture-backed PDF visual-wrap numeric thresholds, measured admission/memory limits, and offline end-to-end demonstration rehearsal.
+- **Still unverified from Phases 1–2 (for Phases 5–6):** Production DOCX adapter (`docx2python`/`lxml` integration), measured hardware admission/memory limits, and offline end-to-end demonstration rehearsal.
 
 ### Phase 0 verification record (2026-12-06)
 
@@ -78,8 +95,8 @@ bundle or completion of every display feature before formal-core development.
 | 0. Environment preparation | Minimal project declaration, candidate resolution, version record. | **Done (2026-12-06):** `pyproject.toml`, `.python-version`, and `uv.lock` verified on Windows 11 x64 (`uv 0.13.9`, `CPython 3.13.18`); promoted from provisional after Phases 1–2 passed (`SHA-256: 3C4EDDF81D20CF796FC71906DED0C734D9BB9B2D5A98AD9B8DC7623F17366688`). |
 | 1. Desktop UI feasibility | Minimal direct-HTML pywebview window using installed Evergreen WebView2, one representative synthetic graph/trace, and one allowlisted Python bridge call. | **Done (2026-12-06):** Verified `pywebview 6.2.1` + Evergreen WebView2 `158.0.4370.61` (`http_server=False`, `private_mode=True`), vendored Cytoscape.js `3.35.0` (0 external assets), single bridge method `get_synthetic_demo`, trace playback, and temp-profile cleanup via `spikes/phase1_ui_feasibility.py --self-test` and `tests/test_phase1_ui_feasibility.py`. |
 | 2. Adapter/dependency feasibility | Compact PDF/DOCX extraction checks against independently specified synthetic expectations. | **Done (2026-12-06):** Verified synthetic TXT, PDF (`pdfplumber 0.11.11`, `pypdf 7.1.1`), DOCX (`docx2python 3.7.2`, `lxml 6.1.3`), and ReportLab `5.1.0` + Noto Sans `2.015` sanitized PDF round-trip via `tests/test_phase2_adapter_feasibility.py` (`10 passed`); no pin changes needed and `uv.lock` promoted. |
-| 3. First vertical milestone | Catalog, full automata compiler, scanner, resolver, review, bounded educational views, paste/TXT input, TXT export. | Exact tagged equivalence, reference-controller checks, catalog cases, review/export gates, and a complete TXT workflow. |
-| 4. PDF milestone | Ordinary justified-order PDF ingestion, anchors/warnings, regenerated PDF output. | Supported/rejected fixture profile, text comparison/rescan, readable output, and measured PDF admission/geometry rules. |
+| 3. First vertical milestone | Catalog, full automata compiler, scanner, resolver, review, bounded educational views, paste/TXT input, TXT export. | **Done (2026-12-06):** Verified bundled `patterns.yaml` v1.0.1, zero `re`/`regex` core imports, exact NFA/DFA & minimized-DFA equivalence, Hypothesis differential parity vs two-pass oracle, review/warning gates, TXT pipeline, and live WebView2 `--self-test` & WM_CLOSE/SIGINT cleanup. |
+| 4. PDF milestone | Ordinary justified-order PDF ingestion, anchors/warnings, regenerated PDF output. | **Done (2026-12-06):** Verified `pdf_adapter.py` (`pypdf 7.1.1` + `pdfplumber 0.11.11`), calibrated `PdfGeometryConfig` visual-wrap/multi-column thresholds across `tests/fixtures/phase4_pdf/`, `pdf_exporter.py` (`reportlab 5.1.0` + `Noto Sans 2.015`) roundtrip & rescan verification, UI/bridge integration, and `test_phase4_pdf_pipeline.py`. |
 | 5. DOCX milestone | Body paragraphs and ordinary non-nested tables, including adjacent label/value context. | Normalized-document contract and coverage fixtures, full review/export through the same core. |
 | 6. Demonstration rehearsal | Working app on the prepared machine, documented setup/launch, locked dependencies, local assets/licenses, and synthetic demonstration fixtures. | One complete workflow per accepted format, selected cancellation/failure/replacement flows, measured admission limits, privacy and destination checks, and offline document processing. |
 
@@ -93,9 +110,8 @@ is optional future work and does not gate any phase above.
 - Passing dependency lock and tested Python/toolchain versions.
 - Installed WebView2 version, actual demonstration machine configuration,
   verified setup/launch instructions, and local third-party asset/license versions.
-- Fixture-backed PDF reading-order and visual-wrap rules.
 - Admission limits and memory/responsiveness evidence on recorded hardware.
-- Demonstration offline/privacy/workflow results under [TESTING.md](TESTING.md).
+- Production DOCX workflow and demonstration offline/privacy/workflow rehearsal under [TESTING.md](TESTING.md).
 
 Limits and detailed format acceptance measurements are final demonstration gates, not reasons
 to postpone every formal-core task. Apply conservative development bounds without

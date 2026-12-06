@@ -19,6 +19,8 @@ class ApplicationLimits:
     max_paste_chars: int = 1_000_000
     max_extracted_chars: int = 1_000_000
     max_units: int = 100_000
+    max_pdf_pages: int = 100
+    max_pdf_objects: int = 50_000
     max_findings: int = 50_000
     max_processing_seconds: float = 30.0
     max_diagram_states: int = 150

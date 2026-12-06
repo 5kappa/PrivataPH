@@ -57,6 +57,10 @@ class RelationshipKind(str, Enum):
     ADJACENT_TABLE_LABEL = "ADJACENT_TABLE_LABEL"
 
 
+class DocumentImportCancelledError(RuntimeError):
+    """Raised when cooperative cancellation is signaled during document ingestion."""
+
+
 class DocumentImportError(ValueError):
     """Controlled, privacy-safe failure raised when document ingestion is rejected."""
 

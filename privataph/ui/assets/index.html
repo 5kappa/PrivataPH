@@ -30,6 +30,7 @@
       </div>
       <div class="action-bar">
         <button id="btn-open-file" type="button">Open UTF-8 TXT…</button>
+        <button id="btn-open-pdf" type="button">Open PDF…</button>
         <button id="btn-cancel-op" type="button" disabled>Cancel</button>
         <button id="btn-close-doc" type="button" disabled>Close Document</button>
       </div>
@@ -44,7 +45,7 @@
     <section id="panel-review" role="tabpanel" aria-labelledby="tab-btn-review">
       <div class="card input-card">
         <div class="card-header">
-          <h2>1. Paste Plain Text or Open UTF-8 TXT</h2>
+          <h2>1. Paste Plain Text, Open UTF-8 TXT, or Open PDF</h2>
           <span id="limits-hint" class="muted">Local ephemeral session — nothing is uploaded or saved to browser storage.</span>
         </div>
         <label for="paste-input" class="sr-only">Paste document text</label>
@@ -89,7 +90,7 @@
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Line / Span</th>
+                <th>Location / Span</th>
                 <th>Possible Format Matches (All Tags)</th>
                 <th>Classification</th>
                 <th>Evidence</th>
@@ -105,7 +106,7 @@
       </section>
 
       <section class="card export-gate-card" aria-label="Review Confirmation and Export Gate">
-        <h2>5. Informed Review Confirmation &amp; Non-Destructive TXT Export</h2>
+        <h2>5. Informed Review Confirmation &amp; Non-Destructive Export</h2>
         <div class="gate-controls">
           <label class="checkbox-row">
             <input id="chk-review-confirmed" type="checkbox" disabled>
@@ -113,6 +114,7 @@
           </label>
           <button id="btn-confirm-review" type="button" disabled>Confirm Review</button>
           <button id="btn-export-txt" type="button" class="primary" disabled>Export Sanitized TXT…</button>
+          <button id="btn-export-pdf" type="button" class="primary" disabled>Export Sanitized PDF…</button>
         </div>
         <div id="export-receipt-box" class="receipt-box" hidden></div>
       </section>

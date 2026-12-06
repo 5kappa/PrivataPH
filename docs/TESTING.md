@@ -1,12 +1,14 @@
 # PrivataPH Testing Strategy
 
 - **Updated:** 2026-12-06
-- **Status:** Phase 1 and Phase 2 feasibility tests (`tests/test_phase1_ui_feasibility.py`, `tests/test_phase2_adapter_feasibility.py`) pass on Windows 11 x64; formal-core, production adapter/exporter, measurement, and demonstration suites remain pending for Phases 3–6.
+- **Status:** Phases 1–4 verified on Windows 11 x64 (`.\.venv\Scripts\pytest.exe -v`, `.\.venv\Scripts\python.exe -m privataph --self-test`, `uvx --from uv==0.13.9 uv lock --check`); Phase 5 (DOCX adapter/corpus) and Phase 6 (measured hardware admission/memory limits & offline demonstration rehearsal) remain pending.
 
 The [PRD](PRD.md) owns requirements, the [catalog](PATTERN_CATALOG.md) owns
 identifier policies, and the [architecture](ARCHITECTURE.md) owns contracts.
-This document owns how evidence will be collected. No setup or test command is
-currently verified. Add executable instructions alongside the first working setup.
+This document owns how evidence will be collected. Verified test and launch
+commands in the locked `.venv` are: `.\.venv\Scripts\pytest.exe -v`,
+`.\.venv\Scripts\python.exe -m privataph --self-test`, and
+`uvx --from uv==0.13.9 uv lock --check`.
 
 ## Requirement coverage
 
@@ -65,8 +67,17 @@ testable without importing document libraries or launching a window.
 Test normalized units, hard breaks, justified soft joins, precision labels, and
 the adjacent DOCX label-cell relationship separately from recognition. Include
 PDF wraps and page breaks, DOCX formatting-split paragraphs and ordinary tables,
-and representative rejected or unexamined structures. Geometry rules and limits
-remain unmeasured until fixture evidence is recorded.
+and representative rejected or unexamined structures.
+
+Phase 4 verified the PDF adapter contract and geometry thresholds (`PdfGeometryConfig`
+in `privataph/documents/pdf_adapter.py`) against checked-in synthetic fixtures in
+`tests/fixtures/phase2_probes/` and `tests/fixtures/phase4_pdf/` (`tests/test_phase4_pdf_pipeline.py`):
+- Extraction tolerances: `x_tolerance_pt = 3.0`, `y_tolerance_pt = 3.0`.
+- Visual-wrap continuity: `max_font_height_diff_ratio = 0.15`, `min_wrap_vertical_gap_ratio = -0.25`, `max_wrap_vertical_gap_ratio = 0.65`, `max_wrap_line_step_ratio = 1.65`, `max_left_margin_delta_pt = 6.0`, `max_first_line_indent_pt = 36.0`, `min_prose_span_page_ratio = 0.55`, `min_wrap_line_fill_ratio = 0.65`, `wrap_overflow_tolerance_pt = 14.0`.
+- Multi-column rejection: `multi_col_min_gutter_pt = 36.0`, `multi_col_min_gutter_font_ratio = 3.0`, `multi_col_min_side_width_pt = 40.0`, `multi_col_min_aligned_rows = 2`.
+
+Provisional admission limits (`ApplicationLimits.is_measured = False`) remain in
+development bounds until Phase 6 hardware benchmarks record measured capacities.
 
 Apply the exact export comparison contract in
 [ARCHITECTURE.md](ARCHITECTURE.md#export). PDF whitespace-insensitive equality
@@ -106,7 +117,11 @@ are optional future distribution checks, not demonstration acceptance criteria.
 
 ## Execution and demonstration status
 
-All checks above are pending. Their execution order is in
+Phases 1–4 unit, equivalence, property, UI/bridge, TXT, and PDF suites pass on
+Windows 11 x64 (`tests/test_phase1_ui_feasibility.py` through
+`tests/test_phase4_pdf_pipeline.py`). Phase 5 (production DOCX adapter and
+fixture checks) and Phase 6 (measured hardware admission/memory benchmarks and
+offline demonstration rehearsal) remain pending. Their execution order is in
 [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Store safe results with the
 change or demonstration evidence, including configuration and limits. A candidate pin
 table, a strategy document, or a successful development launch alone is not a

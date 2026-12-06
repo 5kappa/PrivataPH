@@ -29,9 +29,11 @@ from privataph.automata import (
 )
 from privataph.catalog import load_catalog
 from privataph.documents import (
+    DocumentImportCancelledError,
     DocumentImportError,
     NormalizedDocument,
     import_paste_text,
+    import_pdf_file,
     import_txt_file,
 )
 from privataph.engine import (
@@ -40,7 +42,13 @@ from privataph.engine import (
     EngineLimitExceededError,
     RedactionEngine,
 )
-from privataph.exporters import ExportError, ExportReceipt, export_txt, serialize_sanitized_txt
+from privataph.exporters import (
+    ExportError,
+    ExportReceipt,
+    export_pdf,
+    export_txt,
+    serialize_sanitized_txt,
+)
 
 
 def _normalized_real_path(path: Path) -> str:
@@ -148,6 +156,8 @@ class PrivataPHService:
                 "max_paste_chars": self.limits.max_paste_chars,
                 "max_extracted_chars": self.limits.max_extracted_chars,
                 "max_units": self.limits.max_units,
+                "max_pdf_pages": self.limits.max_pdf_pages,
+                "max_pdf_objects": self.limits.max_pdf_objects,
                 "max_findings": self.limits.max_findings,
                 "max_diagram_states": self.limits.max_diagram_states,
                 "max_diagram_edges": self.limits.max_diagram_edges,
@@ -271,7 +281,7 @@ class PrivataPHService:
                 self._run_analysis_job,
                 gen,
                 cancel_event,
-                lambda: import_paste_text(
+                lambda _deadline: import_paste_text(
                     text,
                     generation=gen,
                     max_chars=self.limits.max_extracted_chars,
@@ -287,15 +297,15 @@ class PrivataPHService:
             path = Path(path)
 
         suffix = path.suffix.lower()
-        if suffix in (".pdf", ".docx"):
+        if suffix == ".docx":
             raise ServiceError(
                 "FORMAT_NOT_YET_ENABLED",
-                f"{suffix.upper()} ingestion is scheduled for a later milestone; Phase 3B supports Paste and UTF-8 .txt files.",
+                "DOCX ingestion is scheduled for Phase 5; currently Paste, UTF-8 .txt, and machine-readable .pdf files are supported.",
             )
-        if suffix != ".txt":
+        if suffix not in (".txt", ".pdf"):
             raise ServiceError(
                 "UNSUPPORTED_FORMAT",
-                "Only UTF-8 .txt files are supported in this milestone.",
+                "Only UTF-8 .txt and machine-readable .pdf files are supported.",
             )
 
         try:
@@ -328,17 +338,35 @@ class PrivataPHService:
             self._stage = OperationStage.IMPORTING
             cancel_event = threading.Event()
             self._cancel_event = cancel_event
+
+            if suffix == ".pdf":
+                def _import_fn(deadline_monotonic: float) -> NormalizedDocument:
+                    return import_pdf_file(
+                        path,
+                        generation=gen,
+                        max_bytes=self.limits.max_source_bytes,
+                        max_pages=self.limits.max_pdf_pages,
+                        max_objects=self.limits.max_pdf_objects,
+                        max_chars=self.limits.max_extracted_chars,
+                        max_units=self.limits.max_units,
+                        cancel_check=cancel_event.is_set,
+                        deadline_monotonic=deadline_monotonic,
+                    )
+            else:
+                def _import_fn(_deadline_monotonic: float) -> NormalizedDocument:
+                    return import_txt_file(
+                        path,
+                        generation=gen,
+                        max_bytes=self.limits.max_source_bytes,
+                        max_chars=self.limits.max_extracted_chars,
+                        max_units=self.limits.max_units,
+                    )
+
             self._active_future = self._executor.submit(
                 self._run_analysis_job,
                 gen,
                 cancel_event,
-                lambda: import_txt_file(
-                    path,
-                    generation=gen,
-                    max_bytes=self.limits.max_source_bytes,
-                    max_chars=self.limits.max_extracted_chars,
-                    max_units=self.limits.max_units,
-                ),
+                _import_fn,
                 path,
             )
             return self._status_locked()
@@ -355,7 +383,7 @@ class PrivataPHService:
             if cancel_event.is_set():
                 raise EngineCancelledError("Operation cancelled.")
 
-            doc = import_fn()
+            doc = import_fn(deadline)
             if cancel_event.is_set():
                 raise EngineCancelledError("Operation cancelled.")
             if doc.total_code_points > self.limits.max_extracted_chars:
@@ -385,7 +413,7 @@ class PrivataPHService:
                 self._state = OperationState.READY
                 self._stage = OperationStage.READY_FOR_REVIEW
                 self._error = None
-        except EngineCancelledError:
+        except (EngineCancelledError, DocumentImportCancelledError):
             with self._lock:
                 if self._generation == gen:
                     self._clear_session_locked()
@@ -450,6 +478,7 @@ class PrivataPHService:
                     "text": u.text,
                     "redacted_text": sanitized_map[u.unit_id].redacted_text,
                     "anchors": [a.to_dict() for a in u.anchors],
+                    "soft_joins": [j.to_dict() for j in u.soft_joins],
                 }
                 for u in doc.units
             ]
@@ -458,6 +487,16 @@ class PrivataPHService:
                 for f in result.findings
             ]
             warnings_payload = [w.to_dict() for w in doc.warnings]
+
+            page_count = len(
+                {
+                    a.page_index
+                    for u in doc.units
+                    for a in u.anchors
+                    if a.page_index is not None
+                }
+            )
+            soft_join_count = sum(len(u.soft_joins) for u in doc.units)
 
             specific_count = sum(
                 1 for f in result.findings if f.is_specific_classification
@@ -484,6 +523,8 @@ class PrivataPHService:
                 "sanitized_preview_text": serialize_sanitized_txt(result.sanitized),
                 "summary": {
                     "unit_count": len(doc.units),
+                    "page_count": page_count,
+                    "soft_join_count": soft_join_count,
                     "total_code_points": doc.total_code_points,
                     "finding_count": len(result.findings),
                     "specific_count": specific_count,
@@ -571,10 +612,10 @@ class PrivataPHService:
 
     def _verify_export_gates_locked(self, generation: int, fmt: str) -> None:
         self._require_generation_locked(generation)
-        if fmt != "txt":
+        if fmt not in ("txt", "pdf"):
             raise ServiceError(
                 "UNSUPPORTED_EXPORT_FORMAT",
-                "Only sanitized TXT export is available in this milestone.",
+                "Only sanitized TXT and sanitized PDF exports are supported.",
             )
         if (
             self._state is not OperationState.READY
@@ -630,7 +671,7 @@ class PrivataPHService:
         *,
         allow_overwrite: bool = False,
     ) -> ExportReceipt:
-        """Run verified, non-destructive sanitized TXT export."""
+        """Run verified, non-destructive sanitized TXT or PDF export."""
         with self._lock:
             self._verify_export_gates_locked(generation, fmt)
             assert self._active_result is not None
@@ -641,8 +682,9 @@ class PrivataPHService:
             with self._lock:
                 self._verify_export_gates_locked(generation, fmt)
 
+        exporter_fn = export_pdf if fmt == "pdf" else export_txt
         try:
-            receipt = export_txt(
+            receipt = exporter_fn(
                 sanitized,
                 destination,
                 rescan_fn=self.engine.count_actionable_hits,
