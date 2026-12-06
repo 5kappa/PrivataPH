@@ -171,3 +171,55 @@ def test_export_failure_is_safe_clears_previous_receipt_and_allows_retry(tmp_pat
         assert service.operation_status(gen).receipt is not None
     finally:
         service.shutdown()
+
+
+@pytest.mark.parametrize("job", ["analysis", "export"])
+@pytest.mark.parametrize("action", ["cancel", "close_document"])
+def test_invalidation_after_cleanup_does_not_wait_for_future_completion(
+    tmp_path, monkeypatch, job, action
+):
+    if job == "export":
+        service, gen = _reviewed_service(tmp_path / "source.txt")
+    else:
+        service = PrivataPHService()
+    cleaned_up, release = threading.Event(), threading.Event()
+    method = "_run_export_job" if job == "export" else "_run_analysis_job"
+    run_job = getattr(service, method)
+
+    def pause_after_cleanup(*args):
+        run_job(*args)
+        cleaned_up.set()
+        assert release.wait(10)
+
+    monkeypatch.setattr(service, method, pause_after_cleanup)
+    try:
+        if job == "export":
+            service.export_document(gen, "txt", tmp_path / "out.txt")
+        else:
+            gen = service.submit_text("Synthetic document").generation
+        assert cleaned_up.wait(5)
+        with service._lock:
+            assert service._cancel_event is None
+            assert not service._active_future.done()
+
+        invalidated = getattr(service, action)(gen)
+        assert invalidated.state is OperationState.IDLE
+        assert invalidated.cancelling is False
+        assert invalidated.receipt is None
+        expected_stage = OperationStage.CANCELLED if action == "cancel" else OperationStage.IDLE
+        assert invalidated.stage is expected_stage
+        with pytest.raises(ServiceError) as busy:
+            service.submit_text("Replacement document")
+        assert busy.value.code == "OPERATION_IN_PROGRESS"
+
+        release.set()
+        service.wait_for_idle()
+        completed = service.operation_status(invalidated.generation)
+        assert completed.state is OperationState.IDLE
+        assert completed.cancelling is False
+        replacement = service.submit_text("Replacement document")
+        service.wait_for_idle()
+        assert service.operation_status(replacement.generation).state is OperationState.READY
+    finally:
+        release.set()
+        service.shutdown()

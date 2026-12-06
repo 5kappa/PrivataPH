@@ -812,13 +812,12 @@ class PrivataPHService:
             self._require_generation_locked(generation)
             if self._cancel_event is not None:
                 self._cancel_event.set()
-            worker_running = (
-                self._active_future is not None and not self._active_future.done()
-            )
+            # Cleanup clears this event under the lock before the future completes.
+            cleanup_pending = self._cancel_event is not None
             self._generation += 1
             self._clear_session_locked()
             self._error = None
-            if worker_running:
+            if cleanup_pending:
                 self._state = OperationState.CANCELLING
                 self._stage = OperationStage.CANCELLED
             else:
@@ -836,9 +835,9 @@ class PrivataPHService:
             self._generation += 1
             self._clear_session_locked()
             self._error = None
-            worker_running = self._active_future is not None and not self._active_future.done()
-            self._state = OperationState.CANCELLING if worker_running else OperationState.IDLE
-            self._stage = OperationStage.CANCELLED if worker_running else OperationStage.IDLE
+            cleanup_pending = self._cancel_event is not None
+            self._state = OperationState.CANCELLING if cleanup_pending else OperationState.IDLE
+            self._stage = OperationStage.CANCELLED if cleanup_pending else OperationStage.IDLE
             return self._status_locked()
 
     def wait_for_idle(self, timeout: float = 10.0) -> None:

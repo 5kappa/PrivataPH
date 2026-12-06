@@ -85,6 +85,15 @@ environment and unchanged dependency declarations/lock:
 including all 16 export-worker regressions and the live desktop self-test.
 `node --check privataph/ui/assets/app.js` also passes.
 
+Cleanup-completion regression: four additional event-controlled cases pause an
+analysis or export job after its cleanup returns but before its executor future
+completes. Cancel and Close Document must return `IDLE` in this interval, while new
+operations remain blocked until the future completes. All four cases reproduced
+the permanent `CANCELLING` state before the fix. State invalidation now checks the
+cancellation event under the cleanup lock; future completion still gates new work.
+The full suite passes after this correction (`221 passed`, 29.98 s) using the same
+Python/pytest environment and command above, including the live desktop self-test.
+
 Test normalized units, hard breaks, justified soft joins, precision labels, and
 the adjacent DOCX label-cell relationship separately from recognition. Include
 PDF wraps and page breaks, DOCX formatting-split paragraphs and ordinary tables,
