@@ -1,7 +1,7 @@
 # PrivataPH Testing Strategy
 
-- **Updated:** 2026-12-06
-- **Status:** Phases 1–6 and follow-up fixes verified on Windows 11 x64; latest recorded full suite: `222 passed`, including the live desktop self-test. Phase-specific test counts and lock checks below retain their original environment and timing records.
+- **Updated:** 2026-12-07
+- **Status:** Phases 1–6 and follow-up fixes verified on Windows 11 x64; latest full suite: `312 passed, 4 skipped`, including automated desktop/WebView2 checks and the cleanup-failure follow-up below. The four opt-in real-Word preview checks separately passed outside the sandbox during [slice 4](#pdf-highlighting-slice-4-integration-and-regression--2026-12-07). Phase-specific test counts and lock checks below retain their original environment and timing records.
 
 The [PRD](PRD.md) owns requirements, the [catalog](PATTERN_CATALOG.md) owns
 identifier policies, and the [architecture](ARCHITECTURE.md) owns contracts.
@@ -84,6 +84,26 @@ The full installed suite then passes via `.\.venv\Scripts\python.exe -m pytest -
 self-test. Hardware capacity benchmarks were not rerun.
 
 ## Adapter and export evidence
+
+Structured DOCX previews (2026-12-06):
+`tests/test_docx_previews.py` exercises the actual offline WebView2 UI using a
+temporary synthetic DOCX based on the existing Phase 5 fixture. It checks
+adjacent tables, multiple paragraphs per cell, an empty cell, hard line breaks,
+original unit order, exact redacted unit text, non-BMP highlight offsets, escaped
+markup, export still gated before confirmation, DOCX-to-paste switching, and
+document closure/profile cleanup. It checks table structure and horizontal
+overflow at 1120×740 and 880×600, and verifies the source bytes are unchanged.
+Manual rendered inspection at both sizes confirms readable paragraphs/tables
+and preserved highlights. Source formatting and pagination are not reconstructed.
+The full suite passes (`223 passed`, 33.59 s) using
+`.\.venv\Scripts\python.exe -m pytest -q` in the existing Windows CPython 3.13.18 /
+pytest 9.2.0 environment, including the existing live desktop self-test and
+export-worker regressions. `node --check privataph/ui/assets/app.js` passes.
+Dependencies and the bridge contract are unchanged. Capacity benchmarks and a
+screen-reader walkthrough were not rerun. The Impeccable source detector reports
+its existing template-only `flat-type-hierarchy` false positive: it reads the
+unexpanded CSS placeholder as default 16px text rather than the assembled styles.
+No ignore rule was added.
 
 Decision 027 documentation reconciliation (2026-12-06) changes accepted scope
 wording, not application behavior. Verified the existing DOCX exporter and UI/test
@@ -239,7 +259,324 @@ are optional future distribution checks, not demonstration acceptance criteria.
 Phases 1–6 unit, equivalence, property, UI/bridge, TXT, PDF, DOCX, hardening,
 security-audit, and offline demo-kit rehearsal suites pass on Windows 11 x64
 (`tests/test_phase1_ui_feasibility.py` through `tests/test_phase6_hardening_and_demo.py`,
-`222 passed` in the latest recorded full `pytest` suite, including follow-up regressions). Phase 6 originally recorded `201 passed`. Verification commands, measured hardware numbers,
+`312 passed, 4 skipped` in the latest full `pytest` suite; all four opt-in Word checks also passed separately outside the sandbox during slice 4). Phase 6 originally recorded `201 passed`. Verification commands, measured hardware numbers,
 and synthetic demo fixtures are recorded above and in
 [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Optional PyInstaller packaging
 remains deferred per [Decision 026](DECISIONS.md#decision-026-demonstration-first-delivery).
+
+## Gate 3 DOCX preview slice 1 — 2026-12-07
+
+Implemented the shared, bounded DOCX byte snapshot before Word integration.
+`tests/test_docx_source_snapshot.py` adds 10 checks covering source replacement
+after the single read, snapshot release on replacement/close/cancel/shutdown and
+failed reimport, cancellation/closure before publication, and file growth between
+stat and read. Existing `import_docx_file` callers retain their contract.
+
+Command: `.\.venv\Scripts\pytest.exe -q tests/test_docx_source_snapshot.py tests/test_phase5_docx_pipeline.py tests/test_export_worker.py tests/test_phase6_hardening_and_demo.py`.
+Result: **39 passed in 9.82s** in the locked project environment. This includes
+DOCX ingestion/export, worker invalidation and measured-limit/privacy regressions.
+The full suite and a new desktop walkthrough were not repeated for this backend
+slice. Word conversion, page rendering and the original-page UI remain unimplemented.
+
+## Gate 3 DOCX preview slice 2 — 2026-12-07
+
+`tests/test_docx_preview_conversion.py` covers the standalone Word helper and
+supervisor: nine default checks for memory-only return, operation-directory
+cleanup, cancellation/timeout, missing owner handshake, failed cleanup, missing
+launcher, blocking-coverage rejection before Word starts, output size, safe errors
+and PDF exclusion from repr. Four opt-in
+checks exercise desktop Word: body/split-run/Unicode plus conservative adjacent-table
+fallback; changed-text rejection beside an identical unchanged passage; repeated
+values in an ordinary single table; and an injected ten-second timeout with an
+open document, verified owned-process termination and lock-file cleanup.
+
+Run opt-in Word checks only with a working desktop Word installation and permitted
+PowerShell script execution. In ordinary PowerShell:
+
+```powershell
+$env:PRIVATAPH_WORD_PREVIEW_TESTS='1'
+.\.venv\Scripts\pytest.exe -q tests/test_docx_preview_conversion.py tests/test_docx_source_snapshot.py tests/test_phase5_docx_pipeline.py tests/test_export_worker.py tests/test_phase6_hardening_and_demo.py
+```
+
+Result: **51 passed in 42.35s**, including all four real-Word checks, in the locked
+Windows 11 / Word 16.0 build 14334 environment. The first real run exposed one
+unverified adjacent-table container; the production guard now invalidates table
+indices whenever Word's table count or row/cell shape differs. No global search
+or guessed relocation was added. PDF comparisons ignore emitted layout whitespace
+while checking the exact non-whitespace highlighted values; candidate Word ranges
+must still match the exact source text.
+
+The blocking-coverage preflight test was added after that selected run; the
+subsequent default helper run passed **9 tests in 1.01s**, with its four Word
+cases skipped without opt-in. Together the focused runs cover 52 distinct passing
+tests. No dependency changes. Full suite, service/page integration and desktop UI
+walkthrough remain for subsequent slices.
+
+## Gate 3 DOCX preview slice 3 — 2026-12-07
+
+Implemented service/bridge/page UI integration. The two new bridge methods are
+explicitly allowlisted in the existing bridge/privacy tests. Ten service checks
+cover snapshot identity after source edits, confirmation/export preservation on
+success/failure, bounded PNG-only page responses, invalid/stale pages, replacement,
+preview-only cancellation for export, late image rejection, and visible cleanup
+progress/failure on close/cancel. The live WebView2 test covers automatic pages,
+Previous/Next, original/extracted switching without reconversion, unmapped counts,
+review controls, missing-Word fallback, clear-on-close/format change and profile
+cleanup at 1120×740 and 880×600.
+
+Focused integration/regression run before the final close/cancel status correction:
+**64 passed, 4 skipped in 43.67s** (the four desktop Word conversion cases are opt-in).
+After that correction, the service/UI/bridge/export-worker/hardening selection
+passed **43 tests in 43.39s**, including all ten service checks and both live DOCX
+preview tests. `node --check privataph/ui/assets/app.js` passed.
+
+A separate owned live app used the real Word converter and service against the
+ordinary synthetic DOCX. The real page was visually inspected through native
+window capture at both supported sizes. Its status correctly reported three
+verified highlights and six unmapped findings in the adjacent-table fixture;
+Extracted text retained all nine exact highlights. Closing removed the image,
+PDF session state and isolated browser profile. Safe evidence is retained at
+`local-data/docx-slice3-20261207/result.json`; no user document was used.
+
+The full suite, final integrated release acceptance and any resulting fixes
+remain slice 4 work. This slice does not close F2 or the deferred retention gap.
+
+### Original-pages loading feedback — 2026-12-07
+
+The Original pages button is disabled and dimmed while conversion/status requests
+or page-image loading are pending. An inline spinner and aria-busy state persist
+until the PNG load event; Extracted text remains usable. Preparation and the
+first page render start automatically even if Extracted text is selected; the
+indicator does not depend on clicking Original pages. Failure clears the
+loading state and re-enables retry. Reduced-motion preference stops spinner
+rotation. The live pytest now holds conversion and rendering independently to
+verify both loading phases, disabled-click suppression, ready/failure recovery,
+and the existing navigation and cleanup flow. Focused run: **1 passed in 5.98s**.
+Visual verification of this refinement is left to the user as requested.
+
+## PDF original-page preview slice 1 — 2026-12-07
+
+PDF inputs now use one bounded in-memory source snapshot for normalization and
+the existing original-page viewer, without Word conversion or new dependencies.
+The same worker, bounded single-page renderer, loading indicator, generation
+checks and clear-on-close/replacement lifecycle serve both PDF and DOCX. PDF
+anchors currently describe whole line regions, so original PDF pages deliberately
+have no finding overlays; exact logical highlights remain in Extracted text.
+Coverage warnings and export gates remain unchanged even when unexamined image
+pages are viewable. See [ARCHITECTURE.md](ARCHITECTURE.md#9-session-export-transaction-and-demonstration-setup).
+
+Focused command in the existing locked `.venv` environment:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_pdf_preview_service.py tests/test_docx_pdf_preview_ui.py tests/test_docx_preview_service.py tests/test_docx_source_snapshot.py tests/test_phase4_pdf_pipeline.py
+```
+
+Result: **39 passed in 22.14s**. Synthetic service checks cover single-read snapshot
+identity after source replacement, bounded PNG pages, invalid page rejection,
+review/export preservation, render failure, coverage gates, terminal-path cleanup,
+late preparation after replacement and growth between stat/read. The parameterized
+WebView2 pytest checks PDF and DOCX preparation/loading, extracted-text switching,
+navigation, ready/failure recovery, width bounds and session/profile cleanup.
+The PDF case uses the real source pages and asserts no Word conversion occurs.
+
+Related bridge/export regression command:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_phase3b_bridge_and_ui.py tests/test_phase5_docx_pipeline.py tests/test_docx_preview_conversion.py tests/test_export_worker.py tests/test_phase6_hardening_and_demo.py
+```
+
+Result: **45 passed, 4 skipped in 25.30s**. Skips are the existing opt-in real-Word
+conversion cases. `pyproject.toml` and `uv.lock` are unchanged. These two selections
+are scoped regression evidence, not a full-suite result. No screenshots or manual
+native inspection were performed; visual verification remains with the user.
+The previously pending broad DOCX release acceptance is not closed by this slice.
+
+## PDF highlighting slice 1: verified single-line mapping — 2026-12-07
+
+Implemented internal preview geometry, without drawing highlights or changing
+visible mapped/unmapped counts. The mapper verifies the exact analyzed unit text
+and anchored line geometry against the retained PDF snapshot, then uses
+pdfplumber's code-point-to-glyph map. Only finding IDs, page indices and verified
+rectangles survive preparation, inside the existing session preview. No importer
+contracts, recognition behavior, dependencies, source bytes or exports changed.
+
+`tests/test_pdf_highlight_mapping.py` covers repeated occurrences within/across
+lines, accented Unicode, a controlled valid non-BMP extraction map, expanded
+ligatures and rejection of partial-glyph spans, implicit spaces, mismatched
+text/anchors/offsets, malformed/overlapping/reordered glyph maps, cancellation
+and timeout. Wrapped units deliberately remain unmapped until slice 3. The
+bundled font's emoji probe produces a zero-width NUL glyph; that actual generated
+PDF is a rejection fixture, not evidence of rendered emoji support. The
+non-BMP offset check uses an explicitly controlled extraction map instead.
+The service regression verifies all eight ordinary synthetic PDF findings have
+private geometry while bridge metadata, text fallback and visible counts remain
+unchanged; existing close/replacement checks release the containing preview.
+
+Command in the existing locked `.venv` environment (pytest 9.2.0):
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_pdf_highlight_mapping.py tests/test_pdf_preview_service.py tests/test_docx_preview_service.py tests/test_phase4_pdf_pipeline.py tests/test_docx_preview_conversion.py tests/test_export_worker.py tests/test_phase6_hardening_and_demo.py tests/test_phase3b_bridge_and_ui.py -k 'not live_app and not interactive'
+```
+
+Result: **88 passed, 4 skipped, 3 deselected in 14.47s**. The four existing real-Word
+cases remain opt-in; the live-app and interactive tests were excluded. Verification
+was limited to code/coordinate and regression tests. No application visual
+inspection or screenshots were performed. Visible PNG highlighting is slice 2;
+wrapped findings and the final full-suite/application acceptance remain pending.
+
+## PDF highlighting slice 2: PNG highlights — 2026-12-07
+
+Verified single-line PDF rectangles are now drawn onto the current page's PNG
+with translucent yellow fill. The existing pdfplumber page-image projection
+handles rendering scale and crop offsets. Findings outside or crossing the
+visible crop remain unmapped. Geometry stays private; bridge counts and status
+copy now describe mapped/unmapped findings, retaining the coverage warning and
+Extracted text recovery. DOCX's Word-generated highlights and original PDF bytes
+are unchanged. Wrapped units still remain unmapped until slice 3.
+
+Added pixel tests at three page sizes (including square and height-limited pages)
+and a page with an offset crop. They check exact changed-pixel bounds, the
+translucent fill over white and black text, image dimensions/pixel limits,
+correct-page-only drawing, unchanged pages without mapped findings, crop-aware
+counts and source-byte preservation. Existing service tests now expect eight
+mapped ordinary synthetic findings and continue checking review/export gates,
+coverage warnings, failure fallback, stale-session rejection and cleanup.
+
+Command in the existing locked `.venv` environment:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q -s --basetemp local-data/pdf-highlights-slice2-20261207 tests/test_pdf_highlight_mapping.py tests/test_pdf_preview_service.py tests/test_docx_preview_service.py tests/test_phase4_pdf_pipeline.py tests/test_docx_preview_conversion.py tests/test_export_worker.py tests/test_phase6_hardening_and_demo.py tests/test_phase3b_bridge_and_ui.py -k 'not live_app and not interactive'
+```
+
+The output directory was fresh for this run; use a different fresh directory to
+preserve its artifacts on rerun. Result: **94 passed, 4 skipped, 3 deselected in
+14.87s**, without warnings. Skips are the existing opt-in real-Word cases;
+live-app and interactive tests were excluded. The existing live viewer pytest's
+PDF status assertion was updated but not executed. A standalone synthetic PNG at
+`local-data/pdf-highlights-slice2-20261207/test_highlights_are_drawn_only0/synthetic-highlighted-page.png`
+was visually inspected: yellow covers the identifier and leaves the label/text
+readable. No application inspection, screenshots or manual application actions
+were performed. Application visual acceptance remains with the user; this is
+scoped regression evidence, not a full-suite result.
+
+## PDF highlighting slice 3: wrapped findings — 2026-12-07
+
+The mapper now rebuilds logical units with the importer's existing grouping
+rules and requires exact agreement with the analyzed unit, anchors and soft joins.
+It maps findings onto each intersecting visual line, accounting for inserted
+spaces and preserved hyphens. A finding with several rectangles is counted once.
+If any required segment is uncertain or outside the visible crop, the entire
+finding stays unmapped; no partial highlight is retained. Detection, warning
+acknowledgements, source bytes and sanitized export behavior remain unchanged.
+
+The existing wrapped fixture now verifies four findings and seven exact physical
+segments: a finding after a wrapped label, a mobile number split at an inserted
+space, and PCN/TIN findings split after preserved hyphens. Independent fixture
+glyph checks specify each expected segment. Added tests cover a three-line PCN,
+changed join offsets/reasons, missing/reordered/mismatched anchors, changed text,
+and a partially cropped finding. Pixel checks require changes inside every
+expected segment and none elsewhere. The service regression verifies four mapped
+findings despite seven rectangles, unchanged review/source bytes and preserved
+confirmation/export preconditions.
+
+Command in the existing locked `.venv` environment:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q -s --basetemp local-data/pdf-highlights-slice3-20261207 tests/test_pdf_highlight_mapping.py tests/test_pdf_preview_service.py tests/test_docx_preview_service.py tests/test_phase4_pdf_pipeline.py tests/test_docx_preview_conversion.py tests/test_export_worker.py tests/test_phase6_hardening_and_demo.py tests/test_phase3b_bridge_and_ui.py -k 'not live_app and not interactive'
+```
+
+The artifact directory was fresh; use a different fresh path on rerun to preserve
+these outputs. Result: **103 passed, 4 skipped, 3 deselected in 16.67s**, without
+warnings. Skips are the existing opt-in real-Word checks; live-app/interactive
+tests were excluded. The standalone synthetic wrapped PNG was visually inspected:
+each identifier segment is yellow, including printed hyphens, without a rectangle
+connecting separate lines. Evidence:
+`local-data/pdf-highlights-slice3-20261207/test_wrapped_png_draws_each_se0/synthetic-wrapped-highlights.png`.
+No application inspection or screenshots were performed. Application acceptance
+remains with the user; final full-suite regression remains slice 4 work.
+
+## PDF highlighting slice 4: integration and regression — 2026-12-07
+
+Completed the full suite against the combined uncommitted DOCX/PDF preview and
+PDF highlighting implementation. No code fixes were required. The user confirmed
+application verification after slices 2 and 3. No application screenshots or
+manual visual inspection were performed by the agent during this slice.
+Environment: Windows, CPython 3.13.18, pytest 9.2.0, pdfplumber 0.11.11,
+pypdf 7.1.1, Pillow 13.0.0 and pywebview 6.2.1 in the existing `.venv`.
+
+### Full suite
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Result: **304 passed, 4 skipped in 67.41s**. This includes the automated WebView2
+preview checks for both formats: automatic preparation, loading feedback through
+the first image load, navigation, extracted-text switching, unmapped feedback,
+failure fallback, review/export controls, session/profile cleanup and supported
+window widths. Service/renderer checks cover snapshots, single-line and wrapped
+geometry/pixels, source immutability, stale results, cancellation, warning gates,
+sanitized exports and DOCX compatibility. The skipped checks require opt-in Word
+automation and were exercised separately below. These are programmatic tests,
+not agent visual inspection or a new manual application walkthrough.
+
+### Real-Word preview regressions
+
+Outside the restricted sandbox:
+
+```powershell
+$env:PRIVATAPH_WORD_PREVIEW_TESTS = '1'
+.\.venv\Scripts\python.exe -m pytest -q --tb=short tests/test_docx_preview_conversion.py -k real_word
+```
+
+Result: **4 passed, 9 deselected in 30.38s**. The four checks verify split runs,
+Unicode/repeated values, conservative mismatch handling, ordinary-table mapping,
+and owned-instance timeout/temporary-file cleanup. They do not include visual
+inspection of Word or the application.
+
+Two earlier sandboxed attempts failed early with `PREVIEW_CONVERSION_FAILED`,
+both with the sandbox temporary directory and a fresh workspace test directory.
+A read-only Windows PowerShell execution-policy query also reported denied
+registry access there. Repeating the same four tests outside the sandbox passed;
+the exact failing helper step inside the sandbox was not established. No product
+changes or Windows policy changes were made to obtain the passing result.
+
+PDF highlight slices 1–4 are complete, with the user's application verification
+recorded above. F2 navigation and a dedicated PDF viewer remain separate work.
+The DOCX feasibility/retention limits and separate final DOCX release acceptance
+remain as documented in the [DOCX plan](DOCX_PREVIEW_PLAN.tmp.md).
+`pyproject.toml` and `uv.lock` are unchanged. No staging, commit or push occurred.
+
+## Preview cleanup failure follow-up — 2026-12-07
+
+Fixed a review finding in `_run_docx_preview`: its stale-result guard discarded
+cleanup failures after export or replacement cancelled a preview. The close/cancel
+`CANCELLING` path alone could report them. Cleanup failures now latch separately
+at service level and serialize as `preview_cleanup_error` in operation status,
+independent of generation, operation errors, export receipts and review state.
+A separate persistent alert survives normal error clearing and document closure.
+Only safe error metadata crosses this boundary; stale content stays discarded.
+
+Eight deterministic service cases pause the old preview and following operation
+to check the error while the successor is BUSY and after completion. They cover
+export/replacement, successful cleanup versus `PREVIEW_CLEANUP_FAILED`, and
+successful versus failed successor operations. They verify separate primary
+errors/receipts, no old preview restoration, replacement text and persistence on
+close. The automated WebView2 regression also replaces a running DOCX preview
+with pasted text, injects cleanup failure, and checks the persistent alert and
+absence of the old image after replacement and closure.
+
+Focused service/export run: **50 passed in 12.76s**. Automated viewer run:
+**2 passed in 16.38s**. Full command:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Full result: **312 passed, 4 skipped in 65.89s**, in the same locked environment
+as slice 4. The skips are the opt-in real-Word converter cases; the converter and
+Word helper were not changed or rerun for this service/status/UI fix. No manual
+application inspection or screenshots were performed. Dependency declarations
+and lock are unchanged.
+After guarding the alert's text update against repeated polling announcements,
+the automated viewer tests were rerun: **2 passed in 15.05s**.

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
 import os
 from pathlib import Path
 import threading
 import time
-from typing import Sequence
+from typing import Callable, Sequence
 
 from privataph import __version__ as APP_VERSION
 from privataph.application.limits import ApplicationLimits
@@ -31,13 +31,14 @@ from privataph.catalog import load_catalog
 from privataph.documents import (
     DocumentImportCancelledError,
     DocumentImportError,
+    DocumentFormat,
     NormalizedDocument,
     UnitKind,
     import_paste_text,
     import_txt_file,
 )
-from privataph.documents.docx_adapter import import_docx_file
-from privataph.documents.pdf_adapter import import_pdf_file
+from privataph.documents.docx_adapter import import_docx_bytes, read_docx_file_bytes
+from privataph.documents.pdf_adapter import import_pdf_bytes, read_pdf_file_bytes
 from privataph.engine import (
     AnalysisResult,
     EngineCancelledError,
@@ -45,6 +46,7 @@ from privataph.engine import (
     RedactionEngine,
 )
 from privataph.engine.models import SanitizedDocument
+from privataph.previews.docx_preview import DocxPreview, PreviewError, convert_docx_preview, prepare_pdf_preview, render_docx_page
 from privataph.exporters import (
     ExportError,
     ExportReceipt,
@@ -89,6 +91,15 @@ class PrivataPHService:
         self._active_doc: NormalizedDocument | None = None
         self._active_result: AnalysisResult | None = None
         self._active_source_path: Path | None = None
+        self._active_docx_bytes: bytes | None = None
+        self._active_pdf_bytes: bytes | None = None
+        self._docx_preview: DocxPreview | None = None
+        self._preview_state = "IDLE"
+        self._preview_error: SafeError | None = None
+        # An unresolved cleanup failure belongs to the service, not a document generation.
+        self._preview_cleanup_error: SafeError | None = None
+        self._preview_cancel: threading.Event | None = None
+        self._preview_future: Future[None] | None = None
         self._review_fetched = False
         self._review_confirmed = False
         self._acknowledged_warnings: frozenset[str] = frozenset()
@@ -97,18 +108,31 @@ class PrivataPHService:
         self._active_future: Future[None] | None = None
 
     def _clear_session_locked(self) -> None:
+        self._cancel_preview_locked()
+        self._docx_preview = None
+        self._preview_state = "IDLE"
+        self._preview_error = None
         self._active_doc = None
         self._active_result = None
         self._active_source_path = None
+        self._active_docx_bytes = None
+        self._active_pdf_bytes = None
         self._review_fetched = False
         self._review_confirmed = False
         self._acknowledged_warnings = frozenset()
         self._last_receipt = None
 
+    def _cancel_preview_locked(self) -> None:
+        if self._preview_cancel is not None:
+            self._preview_cancel.set()
+            self._preview_cancel = None
+            self._preview_state = "READY" if self._docx_preview is not None else "IDLE"
+            self._preview_error = None
+
     def _require_not_busy_locked(self) -> None:
         if self._closed:
             raise ServiceError("SERVICE_CLOSED", "Application session is closing.")
-        if self._active_future is not None and not self._active_future.done():
+        if self._state is OperationState.CANCELLING or (self._active_future is not None and not self._active_future.done()):
             raise ServiceError(
                 "OPERATION_IN_PROGRESS",
                 "Another operation is still running. Wait or cancel before starting a new document.",
@@ -145,6 +169,7 @@ class PrivataPHService:
             cancelling=cancelling,
             error=self._error,
             receipt=self._last_receipt,
+            preview_cleanup_error=self._preview_cleanup_error,
         )
 
     def catalog_summary(self) -> dict[str, object]:
@@ -289,13 +314,16 @@ class PrivataPHService:
                 self._run_analysis_job,
                 gen,
                 cancel_event,
-                lambda deadline_monotonic: import_paste_text(
-                    text,
-                    generation=gen,
-                    max_chars=self.limits.max_extracted_chars,
-                    max_units=self.limits.max_units,
-                    cancel_check=cancel_event.is_set,
-                    deadline_monotonic=deadline_monotonic,
+                lambda deadline_monotonic: (
+                    import_paste_text(
+                        text,
+                        generation=gen,
+                        max_chars=self.limits.max_extracted_chars,
+                        max_units=self.limits.max_units,
+                        cancel_check=cancel_event.is_set,
+                        deadline_monotonic=deadline_monotonic,
+                    ),
+                    None,
                 ),
                 None,
             )
@@ -350,9 +378,10 @@ class PrivataPHService:
             self._cancel_event = cancel_event
 
             if suffix == ".pdf":
-                def _import_fn(deadline_monotonic: float) -> NormalizedDocument:
-                    return import_pdf_file(
-                        path,
+                def _import_fn(deadline_monotonic: float) -> tuple[NormalizedDocument, bytes | None]:
+                    snapshot = read_pdf_file_bytes(path, max_bytes=self.limits.max_source_bytes)
+                    return import_pdf_bytes(
+                        snapshot,
                         generation=gen,
                         max_bytes=self.limits.max_source_bytes,
                         max_pages=self.limits.max_pdf_pages,
@@ -361,11 +390,17 @@ class PrivataPHService:
                         max_units=self.limits.max_units,
                         cancel_check=cancel_event.is_set,
                         deadline_monotonic=deadline_monotonic,
-                    )
+                    ), snapshot
             elif suffix == ".docx":
-                def _import_fn(deadline_monotonic: float) -> NormalizedDocument:
-                    return import_docx_file(
+                def _import_fn(deadline_monotonic: float) -> tuple[NormalizedDocument, bytes | None]:
+                    snapshot = read_docx_file_bytes(
                         path,
+                        max_bytes=self.limits.max_source_bytes,
+                        cancel_check=cancel_event.is_set,
+                        deadline_monotonic=deadline_monotonic,
+                    )
+                    return import_docx_bytes(
+                        snapshot,
                         generation=gen,
                         max_bytes=self.limits.max_source_bytes,
                         max_zip_members=self.limits.max_docx_zip_members,
@@ -374,9 +409,9 @@ class PrivataPHService:
                         max_units=self.limits.max_units,
                         cancel_check=cancel_event.is_set,
                         deadline_monotonic=deadline_monotonic,
-                    )
+                    ), snapshot
             else:
-                def _import_fn(deadline_monotonic: float) -> NormalizedDocument:
+                def _import_fn(deadline_monotonic: float) -> tuple[NormalizedDocument, bytes | None]:
                     return import_txt_file(
                         path,
                         generation=gen,
@@ -385,7 +420,7 @@ class PrivataPHService:
                         max_units=self.limits.max_units,
                         cancel_check=cancel_event.is_set,
                         deadline_monotonic=deadline_monotonic,
-                    )
+                    ), None
 
             self._active_future = self._executor.submit(
                 self._run_analysis_job,
@@ -400,7 +435,7 @@ class PrivataPHService:
         self,
         gen: int,
         cancel_event: threading.Event,
-        import_fn,
+        import_fn: Callable[[float], tuple[NormalizedDocument, bytes | None]],
         source_path: Path | None,
     ) -> None:
         deadline = time.monotonic() + self.limits.max_processing_seconds
@@ -408,7 +443,7 @@ class PrivataPHService:
             if cancel_event.is_set():
                 raise EngineCancelledError("Operation cancelled.")
 
-            doc = import_fn(deadline)
+            doc, source_bytes = import_fn(deadline)
             if cancel_event.is_set():
                 raise EngineCancelledError("Operation cancelled.")
             if doc.total_code_points > self.limits.max_extracted_chars:
@@ -435,6 +470,8 @@ class PrivataPHService:
                 self._active_doc = doc
                 self._active_result = result
                 self._active_source_path = source_path
+                self._active_docx_bytes = source_bytes if doc.source_format is DocumentFormat.DOCX else None
+                self._active_pdf_bytes = source_bytes if doc.source_format is DocumentFormat.PDF else None
                 self._state = OperationState.READY
                 self._stage = OperationStage.READY_FOR_REVIEW
                 self._error = None
@@ -572,6 +609,104 @@ class PrivataPHService:
                     "warning_count": len(doc.warnings),
                 },
             }
+
+    def docx_preview(self, generation: int, start: bool = False) -> dict[str, object]:
+        """Request/poll DOCX or PDF pages; retain the existing bridge method name."""
+        if type(start) is not bool:
+            raise ServiceError("INVALID_ARGUMENT", "Invalid preview request.")
+        with self._lock:
+            self._require_generation_locked(generation)
+            if self._active_doc is None or self._active_doc.source_format not in (DocumentFormat.DOCX, DocumentFormat.PDF):
+                raise ServiceError("PREVIEW_UNAVAILABLE", "Original-page preview is available for DOCX and PDF documents.")
+            snapshot = self._active_pdf_bytes if self._active_doc.source_format is DocumentFormat.PDF else self._active_docx_bytes
+            if start and self._preview_state not in ("BUSY", "READY"):
+                if self._state is not OperationState.READY or self._active_result is None or snapshot is None:
+                    raise ServiceError("DOCUMENT_NOT_READY", "Wait for document processing before loading original pages.")
+                event = threading.Event()
+                self._preview_cancel = event
+                self._preview_state = "BUSY"
+                self._preview_error = None
+                self._preview_future = self._executor.submit(
+                    self._run_docx_preview, generation, event, snapshot,
+                    self._active_doc, self._active_result.findings,
+                )
+            preview = self._docx_preview
+            return {
+                "source_format": self._active_doc.source_format.value,
+                "state": self._preview_state,
+                "page_count": preview.page_count if preview else 0,
+                "mapped_count": len(preview.mapped_ids) if preview else 0,
+                "unmapped_count": len(preview.unmapped_ids) if preview else 0,
+                "error": self._preview_error.to_dict() if self._preview_error else None,
+            }
+
+    def _run_docx_preview(self, generation, event, snapshot, document, findings) -> None:
+        preview, error = None, None
+        try:
+            if event.is_set():
+                return
+            try:
+                if document.source_format is DocumentFormat.PDF:
+                    preview = prepare_pdf_preview(
+                        snapshot, findings, document=document, max_pages=self.limits.max_pdf_pages,
+                        cancel_check=event.is_set, timeout_seconds=min(30, self.limits.max_processing_seconds),
+                    )
+                else:
+                    preview = convert_docx_preview(
+                        snapshot, document, findings, cancel_check=event.is_set,
+                        timeout_seconds=min(30, self.limits.max_processing_seconds),
+                        max_source_bytes=self.limits.max_source_bytes, max_pages=self.limits.max_pdf_pages,
+                    )
+            except PreviewError as exc:
+                error = SafeError(exc.code, str(exc))
+            except Exception:
+                error = SafeError("PREVIEW_FAILED", "Original pages are unavailable; extracted text remains available.")
+            with self._lock:
+                if self._closed or self._generation != generation or self._preview_cancel is not event or event.is_set():
+                    return
+                self._preview_cancel = None
+                self._docx_preview = preview
+                self._preview_error = error
+                self._preview_state = "READY" if preview else "FAILED"
+        finally:
+            with self._lock:
+                cleanup_failed = error is not None and error.code == "PREVIEW_CLEANUP_FAILED"
+                if not self._closed and cleanup_failed:
+                    self._preview_cleanup_error = error
+                if not self._closed and event.is_set() and self._state is OperationState.CANCELLING and self._cancel_event is None:
+                    self._state = OperationState.FAILED if cleanup_failed else OperationState.IDLE
+                    self._stage = OperationStage.FAILED if cleanup_failed else OperationStage.CANCELLED
+                    self._error = error if cleanup_failed else None
+
+    def docx_preview_page(self, generation: int, page_index: int) -> dict[str, object]:
+        with self._lock:
+            self._require_generation_locked(generation)
+            preview = self._docx_preview
+            if preview is None:
+                raise ServiceError("PREVIEW_NOT_READY", "Original pages are not ready.")
+            if type(page_index) is not int or not 0 <= page_index < preview.page_count:
+                raise ServiceError("INVALID_PAGE", "Invalid preview page.")
+            future = self._executor.submit(self._render_docx_page, generation, preview, page_index)
+        try:
+            return future.result(timeout=self.limits.max_processing_seconds)
+        except TimeoutError:
+            future.cancel()
+            raise ServiceError("PREVIEW_TIMEOUT", "Page rendering exceeded its time limit.") from None
+
+    def _render_docx_page(self, generation, preview, page_index) -> dict[str, object]:
+        with self._lock:
+            self._require_generation_locked(generation)
+            if self._docx_preview is not preview:
+                raise ServiceError("PREVIEW_NOT_READY", "Original pages are no longer available.")
+        try:
+            image = render_docx_page(preview, page_index)
+        except PreviewError as exc:
+            raise ServiceError(exc.code, str(exc)) from None
+        with self._lock:
+            self._require_generation_locked(generation)
+            if self._docx_preview is not preview:
+                raise ServiceError("PREVIEW_NOT_READY", "Original pages are no longer available.")
+        return {"page_index": page_index, "page_count": preview.page_count, "image": image}
 
     def get_trace(
         self,
@@ -718,6 +853,7 @@ class PrivataPHService:
             self._require_not_busy_locked()
             self._verify_export_gates_locked(generation, fmt)
             assert self._active_result is not None
+            self._cancel_preview_locked()
             cancel_event = threading.Event()
             self._cancel_event = cancel_event
             self._last_receipt = None
@@ -813,7 +949,7 @@ class PrivataPHService:
             if self._cancel_event is not None:
                 self._cancel_event.set()
             # Cleanup clears this event under the lock before the future completes.
-            cleanup_pending = self._cancel_event is not None
+            cleanup_pending = self._cancel_event is not None or self._preview_cancel is not None
             self._generation += 1
             self._clear_session_locked()
             self._error = None
@@ -832,10 +968,10 @@ class PrivataPHService:
             self._require_generation_locked(generation)
             if self._cancel_event is not None:
                 self._cancel_event.set()
+            cleanup_pending = self._cancel_event is not None or self._preview_cancel is not None
             self._generation += 1
             self._clear_session_locked()
             self._error = None
-            cleanup_pending = self._cancel_event is not None
             self._state = OperationState.CANCELLING if cleanup_pending else OperationState.IDLE
             self._stage = OperationStage.CANCELLED if cleanup_pending else OperationStage.IDLE
             return self._status_locked()
@@ -843,9 +979,11 @@ class PrivataPHService:
     def wait_for_idle(self, timeout: float = 10.0) -> None:
         """Wait for any active background worker future to finish (used in tests/shutdown)."""
         with self._lock:
-            future = self._active_future
-        if future is not None:
-            future.result(timeout=timeout)
+            futures = (self._active_future, self._preview_future)
+        deadline = time.monotonic() + timeout
+        for future in futures:
+            if future is not None:
+                future.result(timeout=max(0, deadline - time.monotonic()))
 
     def shutdown(self) -> None:
         """Cancel any active worker, clear all session data, and stop the executor."""

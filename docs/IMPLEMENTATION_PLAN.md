@@ -1,7 +1,7 @@
 # PrivataPH Implementation Plan
 
-- **Updated:** 2026-12-06
-- **Status:** Phases 0–6 complete and offline-demonstration ready on Windows 11 x64 (`uv.lock` verified, `222 passed` in the latest recorded full suite in `pytest`, `--self-test` `"ok": true`); optional portable packaging remains deferred per Decision 026.
+- **Updated:** 2026-12-07
+- **Status:** Phases 0–6 complete and offline-demonstration ready on Windows 11 x64 (`uv.lock` verified, latest full pytest suite `312 passed, 4 skipped`; the four opt-in real-Word checks separately passed outside the sandbox); optional portable packaging remains deferred per Decision 026.
 
 ## Start here next time
 
@@ -14,7 +14,7 @@ demonstration rehearsal) are complete and verified on Windows 11 x64.
 
 - **Launch offline desktop app:** `.\.venv\Scripts\python.exe -m privataph`
 - **Verify automated live WebView2 check:** `.\.venv\Scripts\python.exe -m privataph --self-test`
-- **Verify full test suite:** `.\.venv\Scripts\pytest.exe -v` (`222 passed` in the latest recorded full suite)
+- **Verify full test suite:** `.\.venv\Scripts\pytest.exe -v` (latest full suite: `312 passed, 4 skipped`; real-Word checks separately passed)
 - **Synthetic offline demo fixtures:** [demo_kit/README.md](../demo_kit/README.md) (`01_paste_and_txt_showcase.txt`, `02_ordinary_text_document.pdf`, `03_ineligible_scanned_image_only.pdf`, `04_ordinary_split_runs_and_table.docx`)
 - **Optional future work (not required by Decision 026):** PyInstaller one-folder packaging and installation-free clean-machine distribution.
 
@@ -29,7 +29,10 @@ its accepted scope rather than a new implementation milestone.
 
 Post-phase fixes block unexamined images, coordinate exports through the single
 worker (including the cleanup-completion race), and isolate core imports from
-PDF/DOCX adapters. The latest recorded full suite is `222 passed`; detailed
+PDF/DOCX adapters. PDF original-page previews and verified single-line/wrapped
+finding highlights are implemented; the user verified the PDF application output.
+The latest full suite is `312 passed, 4 skipped`, with all four opt-in real-Word
+checks separately passing outside the sandbox; detailed
 commands, environments, and limitations are in [TESTING.md](TESTING.md).
 UI/Review redesign and large-diagram readability remain deferred discussion work.
 

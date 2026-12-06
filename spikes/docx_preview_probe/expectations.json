@@ -1,0 +1,439 @@
+{
+  "status": "Prepared expectations only; Gate 2 has not run.",
+  "created": "2026-12-06",
+  "data_policy": "Synthetic placeholder values only.",
+  "offset_convention": "Zero-based, end-exclusive spans within each normalized logical unit. CP is Unicode code points; UTF-16 is code units. Word coordinates must be independently verified, not assumed equal.",
+  "oracle_policy": "Expected locations and counts are hand-specified. No PrivataPH recognizer, converter, or mapping implementation generated these expectations.",
+  "mapping_rule": "Every expected finding must map exactly to its own container/span unless listed in expected_unmapped. Validate identities and text, not counts alone.",
+  "cases": [
+    {
+      "id": "H01",
+      "name": "Simple body paragraph",
+      "logical_units": [
+        {
+          "unit_id": "p0",
+          "container": "body:p0",
+          "text": "TIN: 000-111-222"
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "p0",
+          "cp_span": [
+            5,
+            16
+          ],
+          "utf16_span": [
+            5,
+            16
+          ],
+          "text": "000-111-222"
+        }
+      ],
+      "expected_exact_highlights": 1,
+      "expected_unmapped": [],
+      "layout": "One ordinary paragraph."
+    },
+    {
+      "id": "H02",
+      "name": "Repeated value in one paragraph",
+      "logical_units": [
+        {
+          "unit_id": "p0",
+          "container": "body:p0",
+          "text": "TIN: 000-111-222; again: 000-111-222"
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "p0",
+          "cp_span": [
+            5,
+            16
+          ],
+          "utf16_span": [
+            5,
+            16
+          ],
+          "text": "000-111-222"
+        },
+        {
+          "unit_id": "p0",
+          "cp_span": [
+            25,
+            36
+          ],
+          "utf16_span": [
+            25,
+            36
+          ],
+          "text": "000-111-222"
+        }
+      ],
+      "expected_exact_highlights": 2,
+      "expected_unmapped": [],
+      "layout": "One paragraph; each occurrence maps independently. Never reuse the first range for both."
+    },
+    {
+      "id": "H03",
+      "name": "Repeated value in different paragraphs",
+      "logical_units": [
+        {
+          "unit_id": "p0",
+          "container": "body:p0",
+          "text": "TIN: 000-111-222"
+        },
+        {
+          "unit_id": "p1",
+          "container": "body:p1",
+          "text": "TIN: 000-111-222"
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "p0",
+          "cp_span": [
+            5,
+            16
+          ],
+          "utf16_span": [
+            5,
+            16
+          ],
+          "text": "000-111-222"
+        },
+        {
+          "unit_id": "p1",
+          "cp_span": [
+            5,
+            16
+          ],
+          "utf16_span": [
+            5,
+            16
+          ],
+          "text": "000-111-222"
+        }
+      ],
+      "expected_exact_highlights": 2,
+      "expected_unmapped": [],
+      "layout": "Two body paragraphs with identical text; container identity distinguishes them."
+    },
+    {
+      "id": "H04",
+      "name": "Identifier split across formatting runs",
+      "logical_units": [
+        {
+          "unit_id": "p0",
+          "container": "body:p0",
+          "text": "TIN: 000-111-222",
+          "source_runs": [
+            "TIN: ",
+            "000",
+            "-111",
+            "-222"
+          ]
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "p0",
+          "cp_span": [
+            5,
+            16
+          ],
+          "utf16_span": [
+            5,
+            16
+          ],
+          "text": "000-111-222"
+        }
+      ],
+      "expected_exact_highlights": 1,
+      "expected_unmapped": [],
+      "layout": "Give the last three runs different bold/italic/underline formatting; do not insert spaces or breaks."
+    },
+    {
+      "id": "H05",
+      "name": "Non-BMP Unicode before overlapping-format value",
+      "logical_units": [
+        {
+          "unit_id": "p0",
+          "container": "body:p0",
+          "text": "Ref: 📄000011112222"
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "p0",
+          "cp_span": [
+            6,
+            18
+          ],
+          "utf16_span": [
+            7,
+            19
+          ],
+          "text": "000011112222"
+        }
+      ],
+      "expected_exact_highlights": 1,
+      "expected_unmapped": [],
+      "layout": "One paragraph. Preserve all accepting tags but draw only one highlight for the finding. Do not include the emoji."
+    },
+    {
+      "id": "H06",
+      "name": "Hard line break before identifier",
+      "logical_units": [
+        {
+          "unit_id": "p0_l0",
+          "container": "body:p0",
+          "text": "TIN:"
+        },
+        {
+          "unit_id": "p0_l1",
+          "container": "body:p0",
+          "text": "000-111-222"
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "p0_l1",
+          "cp_span": [
+            0,
+            11
+          ],
+          "utf16_span": [
+            0,
+            11
+          ],
+          "text": "000-111-222"
+        }
+      ],
+      "expected_exact_highlights": 1,
+      "expected_unmapped": [],
+      "layout": "One Word paragraph with w:br between the two units. Highlight only the value, excluding the break and label."
+    },
+    {
+      "id": "H07",
+      "name": "Identifier visually wraps",
+      "logical_units": [
+        {
+          "unit_id": "p0",
+          "container": "body:p0",
+          "text": "TIN: 000-111-222"
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "p0",
+          "cp_span": [
+            5,
+            16
+          ],
+          "utf16_span": [
+            5,
+            16
+          ],
+          "text": "000-111-222"
+        }
+      ],
+      "expected_exact_highlights": 1,
+      "expected_unmapped": [],
+      "layout": "Use a narrow paragraph/ordinary table cell or large font so the identifier wraps at a hyphen without an explicit break. Confirm at least two visible lines in the unhighlighted baseline; otherwise the fixture is invalid. One finding can paint multiple line fragments."
+    },
+    {
+      "id": "H08",
+      "name": "Repeated identifier in separate table cells",
+      "logical_units": [
+        {
+          "unit_id": "t0_r0_c0_p0",
+          "container": "table:0:r0:c0",
+          "text": "TIN"
+        },
+        {
+          "unit_id": "t0_r0_c1_p0",
+          "container": "table:0:r0:c1",
+          "text": "000-111-222"
+        },
+        {
+          "unit_id": "t0_r1_c0_p0",
+          "container": "table:0:r1:c0",
+          "text": "TIN"
+        },
+        {
+          "unit_id": "t0_r1_c1_p0",
+          "container": "table:0:r1:c1",
+          "text": "000-111-222"
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "t0_r0_c1_p0",
+          "cp_span": [
+            0,
+            11
+          ],
+          "utf16_span": [
+            0,
+            11
+          ],
+          "text": "000-111-222"
+        },
+        {
+          "unit_id": "t0_r1_c1_p0",
+          "cp_span": [
+            0,
+            11
+          ],
+          "utf16_span": [
+            0,
+            11
+          ],
+          "text": "000-111-222"
+        }
+      ],
+      "expected_exact_highlights": 2,
+      "expected_unmapped": [],
+      "layout": "One ordinary 2x2 table. Exclude label cells and Word's cell/paragraph terminators from the ranges."
+    },
+    {
+      "id": "H09",
+      "name": "Multiple paragraphs in one table cell",
+      "logical_units": [
+        {
+          "unit_id": "t0_r0_c0_p0",
+          "container": "table:0:r0:c0",
+          "text": "TIN: 000-111-222"
+        },
+        {
+          "unit_id": "t0_r0_c0_p1",
+          "container": "table:0:r0:c0",
+          "text": "Repeat: 000-111-222"
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "t0_r0_c0_p0",
+          "cp_span": [
+            5,
+            16
+          ],
+          "utf16_span": [
+            5,
+            16
+          ],
+          "text": "000-111-222"
+        },
+        {
+          "unit_id": "t0_r0_c0_p1",
+          "cp_span": [
+            8,
+            19
+          ],
+          "utf16_span": [
+            8,
+            19
+          ],
+          "text": "000-111-222"
+        }
+      ],
+      "expected_exact_highlights": 2,
+      "expected_unmapped": [],
+      "layout": "One table cell with two distinct paragraphs; paragraph identity and position must both be respected."
+    },
+    {
+      "id": "H10",
+      "name": "No identifiers",
+      "logical_units": [
+        {
+          "unit_id": "p0",
+          "container": "body:p0",
+          "text": "No identifier here."
+        }
+      ],
+      "expected_findings": [],
+      "expected_exact_highlights": 0,
+      "expected_unmapped": [],
+      "layout": "Unchanged zero-hit control; no highlight formatting should be introduced."
+    },
+    {
+      "id": "H11",
+      "name": "Hard boundary interrupts candidate",
+      "logical_units": [
+        {
+          "unit_id": "p0_l0",
+          "container": "body:p0",
+          "text": "TIN: 000-111-"
+        },
+        {
+          "unit_id": "p0_l1",
+          "container": "body:p0",
+          "text": "222"
+        }
+      ],
+      "expected_findings": [],
+      "expected_exact_highlights": 0,
+      "expected_unmapped": [],
+      "layout": "One paragraph with w:br. Recognition must not join the units into an identifier; the mapper must not invent a finding."
+    },
+    {
+      "id": "H12",
+      "name": "Preview mismatch must not steal another occurrence",
+      "logical_units": [
+        {
+          "unit_id": "p0",
+          "container": "body:p0",
+          "text": "TIN: 000-111-222"
+        },
+        {
+          "unit_id": "p1",
+          "container": "body:p1",
+          "text": "TIN: 000-111-222"
+        }
+      ],
+      "expected_findings": [
+        {
+          "unit_id": "p0",
+          "cp_span": [
+            5,
+            16
+          ],
+          "utf16_span": [
+            5,
+            16
+          ],
+          "text": "000-111-222"
+        },
+        {
+          "unit_id": "p1",
+          "cp_span": [
+            5,
+            16
+          ],
+          "utf16_span": [
+            5,
+            16
+          ],
+          "text": "000-111-222"
+        }
+      ],
+      "expected_exact_highlights": 1,
+      "expected_unmapped": [
+        {
+          "unit_id": "p0",
+          "cp_span": [
+            5,
+            16
+          ],
+          "reason": "Verified preview text differs from the analyzed snapshot."
+        }
+      ],
+      "preview_mutation_after_analysis": {
+        "unit_id": "p0",
+        "replacement_text": "TIN: 000-111-223"
+      },
+      "layout": "Analyze the original snapshot first; deliberately alter only the temporary preview copy afterward. p0 must be unmapped, while p1 still maps once. Do not analyze the mutated preview or globally redirect p0 to p1."
+    }
+  ]
+}

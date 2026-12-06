@@ -1050,20 +1050,15 @@ def import_docx_bytes(
     )
 
 
-def import_docx_file(
+def read_docx_file_bytes(
     path: Path,
     *,
-    generation: int = 1,
     max_bytes: int = DEFAULT_MAX_DOCX_BYTES,
-    max_zip_members: int = DEFAULT_MAX_DOCX_ZIP_MEMBERS,
-    max_expanded_bytes: int = DEFAULT_MAX_DOCX_EXPANDED_BYTES,
-    max_chars: int = DEFAULT_MAX_DOCX_CHARS,
-    max_units: int = DEFAULT_MAX_DOCX_UNITS,
     cancel_check: Callable[[], bool] | None = None,
     deadline_monotonic: float | None = None,
-    extra_warnings: tuple[DocumentWarning, ...] = (),
-) -> NormalizedDocument:
-    """Read a user-selected DOCX file read-only without modifying it."""
+) -> bytes:
+    """Capture a bounded read-only snapshot for detection and original-page preview."""
+    _check_budget(cancel_check, deadline_monotonic)
     if not isinstance(path, Path):
         path = Path(path)
 
@@ -1102,8 +1097,31 @@ def import_docx_file(
             f"DOCX file exceeds the maximum admitted byte limit ({max_bytes:,} bytes).",
         )
 
+    _check_budget(cancel_check, deadline_monotonic)
+    return raw_bytes
+
+
+def import_docx_file(
+    path: Path,
+    *,
+    generation: int = 1,
+    max_bytes: int = DEFAULT_MAX_DOCX_BYTES,
+    max_zip_members: int = DEFAULT_MAX_DOCX_ZIP_MEMBERS,
+    max_expanded_bytes: int = DEFAULT_MAX_DOCX_EXPANDED_BYTES,
+    max_chars: int = DEFAULT_MAX_DOCX_CHARS,
+    max_units: int = DEFAULT_MAX_DOCX_UNITS,
+    cancel_check: Callable[[], bool] | None = None,
+    deadline_monotonic: float | None = None,
+    extra_warnings: tuple[DocumentWarning, ...] = (),
+) -> NormalizedDocument:
+    """Read a user-selected DOCX file read-only without modifying it."""
     return import_docx_bytes(
-        raw_bytes,
+        read_docx_file_bytes(
+            path,
+            max_bytes=max_bytes,
+            cancel_check=cancel_check,
+            deadline_monotonic=deadline_monotonic,
+        ),
         generation=generation,
         max_bytes=max_bytes,
         max_zip_members=max_zip_members,

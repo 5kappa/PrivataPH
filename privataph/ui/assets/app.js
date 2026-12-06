@@ -14,6 +14,16 @@
   var selectedPatternId = "PHILSYS_PCN";
   var selectedStage = "minimized_dfa";
   var catalogSummaryData = null;
+  var docxPreviewGeneration = 0;
+  var docxPreviewTimer = null;
+  var docxPreviewRequestPending = false;
+  var docxPreviewLoading = false;
+  var docxPreviewStatus = null;
+  var docxPageVersion = 0;
+  var docxPageIndex = 0;
+  var docxPageReady = false;
+  var docxPageLoading = false;
+  var docxWantPages = false;
 
   window.__PRIVATAPH_STATE__ = {
     ready: false,
@@ -67,6 +77,13 @@
       banner.hidden = true;
     }
     window.__PRIVATAPH_STATE__.error = null;
+  }
+
+  function showPreviewCleanupError(error) {
+    if (!error) { return; }
+    var banner = el("preview-cleanup-error-banner");
+    if (banner.textContent !== error.message) { banner.textContent = error.message; }
+    banner.hidden = false;
   }
 
   function showInfo(message) {
@@ -154,6 +171,7 @@
   }
 
   function clearDocumentUiState() {
+    resetDocxPreview();
     stopPolling();
     stopTracePlayback();
     reviewData = null;
@@ -173,6 +191,9 @@
     setText("op-progress-text", "Ready.");
     setText("highlighted-preview", "No active document loaded.");
     setText("sanitized-preview", "No sanitized preview yet.");
+    el("highlighted-preview").classList.remove("docx-preview");
+    el("sanitized-preview").classList.remove("docx-preview");
+    el("docx-preview-note").hidden = true;
 
     var warningsCard = el("warnings-card");
     if (warningsCard) {
@@ -232,9 +253,221 @@
     }
   }
 
+  function appendDocxUnit(container, unit, node, layout) {
+    var parent = container;
+    if (unit.kind === "table_cell") {
+      // The adapter uses tN_rN row IDs, including for adjacent tables.
+      var tableId = unit.table_row_id.split("_")[0];
+      if (layout.tableId !== tableId) {
+        layout.table = document.createElement("table");
+        layout.table.className = "docx-table";
+        layout.table.setAttribute("aria-label", "Document table " + String(++layout.tableCount));
+        layout.body = document.createElement("tbody");
+        layout.table.appendChild(layout.body);
+        container.appendChild(layout.table);
+        layout.tableId = tableId;
+        layout.rowId = null;
+      }
+      if (layout.rowId !== unit.table_row_id) {
+        layout.row = document.createElement("tr");
+        layout.body.appendChild(layout.row);
+        layout.rowId = unit.table_row_id;
+        layout.colIndex = null;
+      }
+      if (layout.colIndex !== unit.table_col_index) {
+        layout.cell = document.createElement("td");
+        layout.row.appendChild(layout.cell);
+        layout.colIndex = unit.table_col_index;
+      }
+      parent = layout.cell;
+    } else {
+      layout.tableId = null;
+    }
+
+    // Hard-break units share a paragraph ID with an _lN suffix.
+    var paragraphId = unit.unit_id.replace(/_l\d+$/, "");
+    if (layout.paragraphId !== paragraphId) {
+      layout.paragraph = document.createElement("p");
+      layout.paragraph.className = "docx-paragraph";
+      parent.appendChild(layout.paragraph);
+      layout.paragraphId = paragraphId;
+    }
+    layout.paragraph.appendChild(node);
+  }
+
+  function renderSanitizedPreview(data) {
+    var container = el("sanitized-preview");
+    var isDocx = data.source_format === "docx";
+    container.classList.toggle("docx-preview", isDocx);
+    if (!isDocx) {
+      container.textContent = data.sanitized_preview_text;
+      return;
+    }
+    clearChildren(container);
+    var layout = { tableCount: 0 };
+    for (var i = 0; i < data.units.length; i += 1) {
+      var unit = data.units[i];
+      var node = document.createElement("span");
+      node.className = "preview-line";
+      node.setAttribute("data-unit-id", unit.unit_id);
+      node.textContent = unit.redacted_text;
+      appendDocxUnit(container, unit, node, layout);
+    }
+  }
+
+  function resetDocxPreview() {
+    if (docxPreviewTimer !== null) { window.clearTimeout(docxPreviewTimer); }
+    docxPreviewTimer = null;
+    docxPreviewRequestPending = false;
+    docxPreviewLoading = false;
+    docxPreviewGeneration = 0;
+    docxPreviewStatus = null;
+    docxPageVersion += 1;
+    docxPageIndex = 0;
+    docxPageReady = false;
+    docxPageLoading = false;
+    docxWantPages = false;
+    el("docx-page-image").removeAttribute("src");
+    el("docx-page-image").alt = "";
+    el("docx-preview-tools").hidden = true;
+    setText("docx-preview-status", "");
+    setText("docx-page-count", "");
+    updateDocxView();
+  }
+
+  function updateDocxView() {
+    var visible = docxWantPages && docxPageReady;
+    var loading = docxPreviewLoading;
+    el("btn-docx-pages").disabled = loading;
+    el("btn-docx-pages").setAttribute("aria-busy", String(loading));
+    el("docx-preview-spinner").hidden = !loading;
+    el("highlighted-preview").hidden = visible;
+    el("docx-page-view").hidden = !visible;
+    el("docx-page-controls").hidden = !visible;
+    el("docx-page-view").setAttribute("aria-busy", String(docxPageLoading));
+    el("btn-docx-pages").setAttribute("aria-pressed", String(docxWantPages));
+    el("btn-docx-text").setAttribute("aria-pressed", String(!docxWantPages));
+    el("btn-docx-prev").disabled = docxPageLoading || !docxPageReady || docxPageIndex === 0;
+    el("btn-docx-next").disabled = docxPageLoading || !docxPageReady || !docxPreviewStatus ||
+      docxPageIndex + 1 >= docxPreviewStatus.page_count;
+  }
+
+  function failDocxPreview(message) {
+    docxPreviewLoading = false;
+    docxPreviewRequestPending = false;
+    if (docxPreviewStatus && docxPreviewStatus.state === "BUSY") { docxPreviewStatus.state = "FAILED"; }
+    docxWantPages = false;
+    docxPageLoading = false;
+    docxPageReady = false;
+    el("docx-page-image").removeAttribute("src");
+    setText("docx-preview-status", message +
+      (message.toLowerCase().indexOf("extracted text") < 0 ? " Extracted text remains available." : ""));
+    updateDocxView();
+  }
+
+  function loadDocxPage(index) {
+    var gen = docxPreviewGeneration;
+    var version = ++docxPageVersion;
+    docxPageLoading = true;
+    docxPreviewLoading = true;
+    setText("docx-page-count", "Loading page " + String(index + 1) + "…");
+    updateDocxView();
+    getApi().docx_preview_page(gen, index).then(function (resp) {
+      if (gen !== activeGeneration || gen !== docxPreviewGeneration || version !== docxPageVersion) { return; }
+      if (!resp || !resp.ok || !resp.data || typeof resp.data.image !== "string" ||
+          resp.data.image.indexOf("data:image/png;base64,") !== 0) {
+        failDocxPreview(resp && resp.error ? resp.error.message : "The original page could not be displayed.");
+        return;
+      }
+      var img = el("docx-page-image");
+      img.onload = function () {
+        if (gen !== activeGeneration || gen !== docxPreviewGeneration || version !== docxPageVersion) { return; }
+        docxPageIndex = index;
+        docxPageLoading = false;
+        docxPreviewLoading = false;
+        docxPageReady = true;
+        setText("docx-page-count", "Page " + String(index + 1) + " of " + String(resp.data.page_count));
+        updateDocxView();
+      };
+      img.onerror = function () {
+        if (gen === activeGeneration && gen === docxPreviewGeneration && version === docxPageVersion) {
+          failDocxPreview("The original page could not be displayed.");
+        }
+      };
+      img.alt = "Original document, page " + String(index + 1) + " of " + String(resp.data.page_count) +
+        ". Use Extracted text for accessible highlighted content.";
+      img.src = resp.data.image;
+      updateDocxView();
+    }).catch(function () {
+      if (gen === activeGeneration && gen === docxPreviewGeneration && version === docxPageVersion) {
+        failDocxPreview("The original page could not be displayed.");
+      }
+    });
+  }
+
+  function pollDocxPreview(gen, start) {
+    if (docxPreviewRequestPending) { return; }
+    docxPreviewRequestPending = true;
+    if (start) { docxPreviewLoading = true; }
+    updateDocxView();
+    getApi().docx_preview(gen, start).then(function (resp) {
+      if (gen !== activeGeneration || gen !== docxPreviewGeneration) { return; }
+      docxPreviewRequestPending = false;
+      if (!resp || !resp.ok || !resp.data) {
+        failDocxPreview(resp && resp.error ? resp.error.message : "Original pages are unavailable.");
+        return;
+      }
+      docxPreviewStatus = resp.data;
+      if (resp.data.error && resp.data.error.code === "PREVIEW_CLEANUP_FAILED") {
+        showPreviewCleanupError(resp.data.error);
+      }
+      if (resp.data.state === "BUSY") {
+        setText("docx-preview-status", (resp.data.source_format === "pdf" ? "Preparing original PDF pages." :
+          "Preparing original pages in Word.") + " Extracted text is shown meanwhile.");
+        docxPreviewTimer = window.setTimeout(function () { pollDocxPreview(gen, false); }, 250);
+      } else if (resp.data.state === "READY") {
+        var message = (resp.data.source_format === "pdf" ? "Original, unredacted PDF pages. " :
+          "Original, unredacted content. ") + String(resp.data.mapped_count) +
+          (resp.data.mapped_count === 1 ? " finding highlighted." : " findings highlighted.");
+        if (resp.data.unmapped_count) {
+          message += " " + String(resp.data.unmapped_count) + " could not be mapped; view Extracted text for every finding.";
+        }
+        if (resp.data.source_format === "pdf") {
+          message += " Showing a page does not mean all its content was analyzed; coverage warnings still apply.";
+        }
+        setText("docx-preview-status", message);
+        if (!docxPageReady && !docxPageLoading) { loadDocxPage(0); }
+      } else {
+        failDocxPreview(resp.data.error ? resp.data.error.message : "Original-page preparation was interrupted.");
+      }
+      updateDocxView();
+    }).catch(function () {
+      if (gen === activeGeneration && gen === docxPreviewGeneration) {
+        docxPreviewRequestPending = false;
+        failDocxPreview("Original pages are unavailable.");
+      }
+    });
+  }
+
+  function setupDocxPreview(data, gen) {
+    if (data.source_format !== "docx" && data.source_format !== "pdf") { resetDocxPreview(); return; }
+    if (docxPreviewGeneration !== gen) {
+      resetDocxPreview();
+      docxPreviewGeneration = gen;
+      docxWantPages = true;
+      pollDocxPreview(gen, true);
+    }
+    el("docx-preview-tools").hidden = false;
+    updateDocxView();
+  }
+
   function renderHighlightedPreview(data) {
     var container = el("highlighted-preview");
     clearChildren(container);
+    var isDocx = data.source_format === "docx";
+    container.classList.toggle("docx-preview", isDocx);
+    el("docx-preview-note").hidden = !isDocx;
+    var layout = { tableCount: 0 };
 
     var findingsByUnit = {};
     for (var i = 0; i < data.findings.length; i += 1) {
@@ -259,7 +492,7 @@
         lastPageIndex = unitPageIdx;
       }
 
-      var lineDiv = document.createElement("div");
+      var lineDiv = document.createElement(isDocx ? "span" : "div");
       lineDiv.className = "preview-line";
       lineDiv.setAttribute("data-unit-id", unit.unit_id);
 
@@ -273,7 +506,9 @@
       } else {
         numSpan.textContent = String(u + 1) + ": ";
       }
-      lineDiv.appendChild(numSpan);
+      if (!isDocx) {
+        lineDiv.appendChild(numSpan);
+      }
 
       if (unit.soft_joins && unit.soft_joins.length > 0) {
         var hasRunMerge = false;
@@ -324,7 +559,11 @@
       if (cursor < text.length) {
         lineDiv.appendChild(document.createTextNode(text.slice(cursor)));
       }
-      container.appendChild(lineDiv);
+      if (isDocx) {
+        appendDocxUnit(container, unit, lineDiv, layout);
+      } else {
+        container.appendChild(lineDiv);
+      }
     }
   }
 
@@ -857,6 +1096,7 @@
   function loadReadyReview(gen) {
     var api = getApi();
     return api.review(gen).then(function (resp) {
+      if (gen !== activeGeneration) { return; }
       if (!resp || !resp.ok || !resp.data) {
         showError(resp && resp.error ? resp.error.message : "Failed to load document review.");
         return;
@@ -889,8 +1129,9 @@
           String(data.summary.overlapping_count) + " overlapping, " +
           String(data.summary.context_required_count) + " context-required)"
       );
-      setText("sanitized-preview", data.sanitized_preview_text);
+      renderSanitizedPreview(data);
       renderHighlightedPreview(data);
+      setupDocxPreview(data, gen);
       renderWarnings(data);
       renderFindingsTable(data);
       populateTraceScopeDropdown(data);
@@ -922,6 +1163,7 @@
           return;
         }
         setStatusBadge(st.state);
+        showPreviewCleanupError(st.preview_cleanup_error);
         setText(
           "op-progress-text",
           "Stage: " + st.stage + " | units: " + String(st.unit_count) + " | findings: " + String(st.finding_count)
@@ -975,6 +1217,7 @@
     hideInfo();
     clearDocumentUiState();
     activeGeneration = resp.generation;
+    showPreviewCleanupError(resp.data.preview_cleanup_error);
     window.__PRIVATAPH_STATE__.generation = activeGeneration;
     setText("meta-generation", String(activeGeneration));
     setStatusBadge(resp.data.state);
@@ -1044,6 +1287,19 @@
   }
 
   // Event wiring
+  el("btn-docx-pages").addEventListener("click", function () {
+    if (!docxPreviewGeneration) { return; }
+    docxWantPages = true;
+    if (docxPreviewStatus && docxPreviewStatus.state === "READY") {
+      if (!docxPageReady && !docxPageLoading) { loadDocxPage(docxPageIndex); }
+    } else if (!docxPreviewStatus || docxPreviewStatus.state !== "BUSY") {
+      pollDocxPreview(docxPreviewGeneration, true);
+    }
+    updateDocxView();
+  });
+  el("btn-docx-text").addEventListener("click", function () { docxWantPages = false; updateDocxView(); });
+  el("btn-docx-prev").addEventListener("click", function () { loadDocxPage(docxPageIndex - 1); });
+  el("btn-docx-next").addEventListener("click", function () { loadDocxPage(docxPageIndex + 1); });
   el("tab-btn-review").addEventListener("click", function () { switchTab("review"); });
   el("tab-btn-automata").addEventListener("click", function () { switchTab("automata"); });
 
@@ -1089,6 +1345,7 @@
         setText("meta-generation", String(activeGeneration));
       }
       clearDocumentUiState();
+      showPreviewCleanupError(resp.data.preview_cleanup_error);
       if (resp.data.state === "CANCELLING") {
         setStatusBadge("CANCELLING");
         setText("op-progress-text", "Stage: cancelling (waiting for worker cleanup)...");
@@ -1118,6 +1375,7 @@
       clearDocumentUiState();
       setStatusBadge(resp.data.state);
       hideError();
+      showPreviewCleanupError(resp.data.preview_cleanup_error);
       if (resp.data.state === "CANCELLING") {
         showInfo("Document closed; waiting for worker cleanup…");
         startStatusPolling(activeGeneration);

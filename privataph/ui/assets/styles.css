@@ -256,6 +256,90 @@ textarea {
   min-height: 18px;
 }
 
+.docx-preview {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: normal;
+  background: var(--panel);
+  padding: 16px;
+}
+
+.docx-paragraph {
+  margin: 0 0 12px;
+}
+
+.docx-paragraph:last-child {
+  margin-bottom: 0;
+}
+
+.docx-preview .preview-line {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.docx-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+
+.docx-table td {
+  border: 1px solid var(--border);
+  padding: 8px;
+  vertical-align: top;
+}
+
+.docx-preview-tools { margin-bottom: 8px; }
+.docx-preview-tools p { margin: 6px 0; }
+.docx-preview-choices, .docx-page-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.docx-preview-choices button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+#btn-docx-pages:disabled {
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--muted);
+  opacity: 0.75;
+  cursor: wait;
+}
+.docx-preview-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: docx-preview-spin 0.8s linear infinite;
+}
+.docx-preview-spinner[hidden] { display: none; }
+@keyframes docx-preview-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .docx-preview-spinner { animation: none; }
+}
+.docx-page-controls { margin-bottom: 8px; }
+.docx-page-view {
+  max-height: 420px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.docx-page-view img { display: block; width: 100%; height: auto; background: white; }
+.docx-page-controls[hidden], .docx-page-view[hidden], .docx-preview-tools[hidden],
+#highlighted-preview[hidden] { display: none; }
+
 .page-divider {
   margin: 6px 0 4px 0;
   padding: 2px 6px;
