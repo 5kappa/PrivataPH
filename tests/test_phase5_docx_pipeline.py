@@ -30,10 +30,9 @@ from privataph.documents import (
     RelationshipKind,
     UnitKind,
     WarningSeverity,
-    import_docx_bytes,
-    import_docx_file,
     import_paste_text,
 )
+from privataph.documents.docx_adapter import import_docx_bytes, import_docx_file
 from privataph.engine.models import SanitizedDocument, SanitizedUnit
 from privataph.exporters import ExportError, ExportStatus, export_docx, strip_unicode_whitespace
 from privataph.ui import build_direct_html

@@ -206,6 +206,13 @@ The logical package boundaries below are implemented under `privataph/`.
 | `application` | Orchestration, worker, session, cancellation, safe failures, review and publication. | Coordinates public module contracts. |
 | `bridge` | Allowlisted request/result projections for the interface. | No arbitrary evaluation, Python objects, or unrestricted filesystem access. |
 
+The `documents` package exports shared records and Paste/TXT helpers without
+loading PDF/DOCX libraries. Application consumers import concrete PDF/DOCX adapters
+from `privataph.documents.pdf_adapter` and `privataph.documents.docx_adapter`;
+their importer functions, constants, and configuration types are not re-exported
+from the package root. Importing the engine and exercising core recognition must
+not load either adapter or its parser libraries.
+
 ```text
 Bundled UI -> allowlisted bridge -> application services
                                        |

@@ -33,9 +33,8 @@ from privataph.documents import (
     UnitKind,
     WarningSeverity,
     import_paste_text,
-    import_pdf_bytes,
-    import_pdf_file,
 )
+from privataph.documents.pdf_adapter import import_pdf_bytes, import_pdf_file
 from privataph.engine.models import SanitizedDocument, SanitizedUnit
 from privataph.exporters import (
     ExportError,

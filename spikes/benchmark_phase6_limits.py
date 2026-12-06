@@ -173,11 +173,9 @@ def _run_case_worker(case_id: str) -> dict[str, object]:
     from privataph.application import ApplicationLimits, OperationState, PrivataPHService, ServiceError
     from privataph.automata import compile_catalog
     from privataph.catalog import load_catalog
-    from privataph.documents import (
-        DocumentImportError,
-        import_docx_file,
-        import_pdf_bytes,
-    )
+    from privataph.documents import DocumentImportError
+    from privataph.documents.docx_adapter import import_docx_file
+    from privataph.documents.pdf_adapter import import_pdf_bytes
     from privataph.engine import RedactionEngine
     from privataph.exporters import export_docx, export_pdf, export_txt
 
