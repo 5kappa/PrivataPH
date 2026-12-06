@@ -5,7 +5,7 @@ selected Philippine identifier formats. Its educational core constructs and
 explains regular-expression syntax trees, tagged finite automata, and deterministic
 redaction rather than delegating recognition to a platform regex engine.
 
-**Status:** Phases 0–6 complete and offline-demonstration ready on Windows 11 x64 (`uv 0.13.9`, managed `CPython 3.13.18 x64`, Evergreen WebView2 `158.0.4370.61`, `201 passed` in `pytest`). `uv.lock` is verified and Cytoscape.js `3.35.0` and static Noto Sans `2.015` assets are vendored under [assets/vendor/](assets/vendor/ASSETS.md). Optional PyInstaller portable packaging remains deferred future work under [Decision 026](docs/DECISIONS.md#decision-026-demonstration-first-delivery).
+**Status:** Phases 0–6 complete and offline-demonstration ready on Windows 11 x64 (`uv 0.13.13` in the latest verification, managed `CPython 3.13.18 x64`, Evergreen WebView2 `158.0.4370.61`, `222 passed` in the latest recorded full `pytest` suite). `uv.lock` is verified and Cytoscape.js `3.35.0` and static Noto Sans `2.015` assets are vendored under [assets/vendor/](assets/vendor/ASSETS.md). Optional PyInstaller portable packaging remains deferred future work under [Decision 026](docs/DECISIONS.md#decision-026-demonstration-first-delivery).
 
 ## Begin development
 
@@ -48,10 +48,10 @@ The selected target is Windows 11 x64. Verified setup, launch, benchmark, and te
 | --- | --- |
 | [PRD](docs/PRD.md) | Product purpose, scope, required behavior, requirement IDs, and acceptance criteria. |
 | [Pattern catalog](docs/PATTERN_CATALOG.md) | Exact identifier languages, boundaries, priorities, classification policies, and sources. |
-| [Architecture](docs/ARCHITECTURE.md) | Current design, module/data contracts, runtime, UI bridge, adapters, export, and unvalidated candidates. |
+| [Architecture](docs/ARCHITECTURE.md) | Current design, module/data contracts, runtime, UI bridge, adapters, export, and recorded dependency versions. |
 | [Testing](docs/TESTING.md) | Verification methods, requirement coverage, synthetic fixtures, measurement records, and demonstration checks. |
 | [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Immediate next task, ordered delivery, and completion evidence. |
-| [Decisions](docs/DECISIONS.md) | Accepted decisions 001–026, rationale, and explicit supersession guidance. |
+| [Decisions](docs/DECISIONS.md) | Accepted decisions 001–027, rationale, and explicit supersession guidance. |
 | [Agent instructions](AGENTS.md) | Repository-specific instructions for coding agents. |
 
 Each rule has one current home. Decision history can repeat earlier context, but
@@ -105,7 +105,7 @@ retain their licenses and exact version records when added.
 The initial catalog contains PhilSys PCN, BIR TIN, SSS number, PhilHealth PIN,
 Pag-IBIG MID, and Philippine mobile numbers. Supported final inputs are paste,
 UTF-8 TXT, ordinary machine-readable PDF, and narrowed DOCX; outputs are redacted
-TXT, newly generated sanitized PDF, and newly generated sanitized DOCX. Exact scope is in the PRD and catalog.
+TXT, newly generated sanitized PDF, and newly generated sanitized DOCX. DOCX output is accepted under [Decision 027](docs/DECISIONS.md#decision-027-regenerated-sanitized-docx-output): a fresh package of sanitized paragraphs and ordinary tables, with package/XML checks, reopened-text comparison, and a zero-hit rescan before publication. Original-container editing and exact source formatting remain excluded. Exact scope is in the PRD and catalog.
 
 Every selected format-and-boundary match is masked, even without a label. A match
 is not proof of issuance. PrivataPH supports privacy-preserving preparation; it

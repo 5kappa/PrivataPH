@@ -1,8 +1,8 @@
 # PrivataPH Product Requirements
 
-- **Document version:** 1.1.0
+- **Document version:** 1.2.0
 - **Updated:** 2026-12-06
-- **Status:** Accepted baseline with demonstration delivery under Decision 026; implementation not started.
+- **Status:** Accepted baseline; Phases 0–6 implemented with recorded verification, demonstration delivery under Decision 026, and regenerated DOCX output accepted under Decision 027.
 - **Academic context:** Automata and Language Theory.
 
 This document owns product scope, required behavior, and acceptance criteria.
@@ -11,6 +11,7 @@ classification policies. The [architecture](ARCHITECTURE.md) describes the desig
 the [decision log](DECISIONS.md) preserves its rationale and supersession history.
 Decision 026 changes delivery and verification expectations without changing
 identifier families or document formats.
+Decision 027 accepts regenerated sanitized DOCX alongside TXT and PDF output.
 
 ## 1. Product definition
 
@@ -57,7 +58,7 @@ Verification methods are defined in [TESTING.md](TESTING.md).
 | REQ-005 | Support only the declared input profile. | Paste, UTF-8 TXT, ordinary machine-readable PDF, and narrowed DOCX follow section 5; unsupported relevant content cannot silently disappear. |
 | REQ-006 | Preserve logical boundaries and useful navigation. | Matching uses exact normalized spans; structural boundaries prevent false joins; source navigation labels its precision. |
 | REQ-007 | Require informed review before export. | Review is shown and explicitly confirmed; every acknowledgeable warning is acknowledged; blocking warnings prohibit export. |
-| REQ-008 | Generate sanitized output safely. | TXT or a newly generated PDF contains redacted logical content, uses no reversal map, and does not copy the source container's hidden structures. |
+| REQ-008 | Generate sanitized output safely. | TXT, newly generated PDF, or newly generated DOCX contains redacted logical content, uses no reversal map, and does not copy the source container's hidden structures. |
 | REQ-009 | Protect source and destination files. | Source is never an export destination, existing destinations require explicit replacement confirmation, and only verified output is published. |
 | REQ-010 | Keep the document workflow local and ephemeral. | No document-processing upload or network dependency; no prohibited content in logs, browser storage, or retained session state after handled closure. |
 | REQ-011 | Bound resource use honestly. | One active document; exceeded admission limits reject visibly; cancellation is cooperative; measured limits and view caps are distinguished. |
@@ -101,10 +102,24 @@ A non-empty unsupported or unexamined structure that could contain relevant text
 
 ### Generated output
 
-- redacted UTF-8 `.txt`; and
-- a newly generated sanitized `.pdf` based on the redacted logical content.
+- redacted UTF-8 `.txt`;
+- a newly generated sanitized `.pdf`; and
+- a newly generated sanitized `.docx`.
 
-The exporter must not reuse the original PDF text layer or copy annotations, revision history, embedded attachments, or unnecessary source metadata. Readability and reliable removal take priority over exact layout preservation.
+Every exporter consumes only validated sanitized logical content and safe structural
+information. PDF and DOCX are regenerated artifacts, not edited originals. They
+must not reuse the original PDF text layer or copy source metadata, headers,
+footers, comments, annotations, revision history, embedded images, or attachments.
+Fixed application-generated metadata is permitted. Readability and reliable
+removal take priority over exact source formatting or layout preservation.
+
+Regenerated DOCX contains paragraphs and ordinary tables in a fresh minimal OOXML
+package. Before publication, verify expected package parts and well-formed XML,
+compare reopened text with expected sanitized content allowing only Unicode
+whitespace differences, and require a zero-hit rescan. Invalid XML characters or
+verification failures prohibit that export; TXT fallback remains available after
+the same review gates. See [Decision 027](DECISIONS.md#decision-027-regenerated-sanitized-docx-output)
+and the [export contract](ARCHITECTURE.md#export).
 
 The application must never silently overwrite an existing destination. It may replace an existing non-source destination only after explicit user confirmation and must always reject an export destination that resolves to the selected source path.
 
@@ -160,8 +175,10 @@ external chunking and chunk-partition guarantees are deferred.
 
 All requirements above require evidence under [TESTING.md](TESTING.md).
 A passing lock, recorded demonstration environment and launch instructions,
-measured admission limits, and fixture-backed PDF geometry rules remain
-unvalidated demonstration facts. Prerequisites may be installed before the
+measured admission limits, and fixture-backed PDF geometry rules are required
+evidence; recorded results and their limitations are in [TESTING.md](TESTING.md).
+Prerequisites may be installed before the
 demonstration; document processing itself remains local and offline.
 The ordered work and immediate next task are in
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). None of these checks has run yet.
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Historical verification records
+do not replace rehearsal when the demonstration environment changes.

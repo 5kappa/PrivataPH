@@ -21,6 +21,7 @@ Existing decision IDs and bodies are retained in this reorganization.
 | Earlier proposed LTO family | 024 removes it; the current catalog has six families. |
 | 002, 003, 011, 020: context-dependent masking implications | 025 requires masking every selected format-and-boundary match; labels refine classification only. |
 | 006, 008, 015, 019, 021, 022: packaging, bundled runtime, and clean-machine delivery implications | 026 targets a prepared demonstration machine; portable distribution and packaging gates are optional. The local desktop architecture and functional milestones remain. |
+| 004, 014, 016: TXT/PDF-only output scope and exporter responsibility | 027 accepts newly generated sanitized DOCX alongside TXT and PDF; original-container editing remains excluded. |
 
 ## Decision index
 
@@ -50,6 +51,7 @@ Existing decision IDs and bodies are retained in this reorganization.
 - [024: Remove LTO plate recognition](#decision-024-remove-lto-plate-recognition)
 - [025: Format-based masking with evidence-based classification](#decision-025-format-based-masking-with-evidence-based-classification)
 - [026: Demonstration-first delivery](#decision-026-demonstration-first-delivery)
+- [027: Regenerated sanitized DOCX output](#decision-027-regenerated-sanitized-docx-output)
 
 ## Decision 001: Unified automata compiler pipeline
 
@@ -1020,3 +1022,31 @@ This clarification supersedes earlier wording in Decisions 002, 003, 011, and 02
 This decision supersedes packaging and installation-free delivery expectations in Decisions 006, 008, 015, 019, 021, and 022 wherever they require packaged validation, an executable artifact, or a clean-machine release. It also supersedes the Fixed Version runtime and packaging gates in the prior implementation selections. Other constraints in those decisions remain in effect.
 
 The project's goal is to demonstrate a working app and its formal automata behavior. Preparing a known machine is acceptable, so distribution work does not justify delaying functional development. REQ-012, the architecture, implementation plan, and testing strategy now express demonstration readiness rather than future user deployment convenience.
+
+## Decision 027: Regenerated sanitized DOCX output
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Decision:** Accept newly generated sanitized `.docx` as an output format alongside redacted UTF-8 TXT and newly generated sanitized PDF. This records the explicitly accepted scope of the existing DOCX exporter; it does not add a new implementation or broaden input coverage.
+
+### Output contract
+
+- Accept only a validated `SanitizedDocument`, containing sanitized logical text and safe structural information. Generate a fresh minimal OOXML package with readable paragraphs and ordinary tables.
+- Do not edit or return the original DOCX container. Do not copy source metadata, headers, footers, comments, revisions, annotations, embedded images, attachments, or other hidden source structures. Fixed application-generated metadata is permitted.
+- Preserve the generic `[REDACTED]` marker and the prohibition on reversal maps. Exact source formatting and layout preservation remain outside scope.
+- Reopen the temporary candidate, require the expected package parts and well-formed XML, extract text with `docx2python`, and compare its non-whitespace code-point sequence with expected sanitized logical content. Normalize line endings and remove Unicode whitespace only; do not discard punctuation, digits, or arbitrary controls. Require zero actionable matches on rescan.
+- Whitespace-insensitive comparison checks text sequence, not layout fidelity. Use synthetic paragraph/table fixtures and roundtrip tests for the supported structure. Fail safely for invalid XML characters or verification errors; TXT fallback remains available after the same review gates.
+- Retain explicit review confirmation, acknowledgement of acknowledgeable warnings, non-overridable blocking warnings, source-path protection, explicit overwrite confirmation, single-worker coordination, generation/cancellation checks before publication, atomic publication, and temporary-output cleanup.
+
+### Verification and precedence
+
+`tests/test_phase5_docx_pipeline.py` checks regenerated DOCX output, every output
+ZIP member for synthetic identifier leakage, roundtrip recognition, cross-format
+export, invalid XML characters, and the sanitized-only boundary.
+`tests/test_export_worker.py` covers coordination and cancellation for all three
+output formats; `tests/test_phase6_hardening_and_demo.py` covers demonstration flows.
+
+This decision supersedes only the TXT/PDF-only output wording in Decisions 004,
+014, and 016 and their earlier summaries. Their bodies remain historical records; the
+other privacy, verification, ingestion, and publication constraints remain in
+effect. DOCX input support and its narrowed coverage policy are unchanged.

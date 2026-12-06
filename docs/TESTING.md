@@ -1,7 +1,7 @@
 # PrivataPH Testing Strategy
 
 - **Updated:** 2026-12-06
-- **Status:** Phases 1–6 verified on Windows 11 x64 (`.\.venv\Scripts\pytest.exe -v` `201 passed`, `.\.venv\Scripts\python.exe -m privataph --self-test` `"ok": true`, `uvx --from uv==0.13.9 uv lock --check` exit `0`).
+- **Status:** Phases 1–6 and follow-up fixes verified on Windows 11 x64; latest recorded full suite: `222 passed`, including the live desktop self-test. Phase-specific test counts and lock checks below retain their original environment and timing records.
 
 The [PRD](PRD.md) owns requirements, the [catalog](PATTERN_CATALOG.md) owns
 identifier policies, and the [architecture](ARCHITECTURE.md) owns contracts.
@@ -20,7 +20,7 @@ commands in the locked `.venv` are: `.\.venv\Scripts\python.exe -m privataph`,
 | REQ-003, REQ-004 | Independent reference redactor, catalog examples, context and overlap regressions. | Exact spans, masks, full tag sets, and policy-supported classifications. |
 | REQ-005, REQ-006 | Synthetic adapter-contract fixtures with independently specified expected text, boundaries, anchors, and warnings. | Supported extraction matches expectations; relevant unsupported content blocks export. |
 | REQ-007, REQ-009 | Application-service tests with fake adapters/exporters; representative demonstration flows. | Review and acknowledgement gates, stale-result rejection, source/destination preservation on failure. |
-| REQ-008 | Exact TXT comparison; reopened PDF comparison and rescan; sanitized-only exporter boundary. | Correct text sequence and masks, no actionable matches after export, no source-container reuse. |
+| REQ-008 | Exact TXT comparison; reopened PDF/DOCX comparison and rescan; expected DOCX parts/XML; sanitized-only exporter boundary. | Correct text sequence and masks, no actionable matches after export, no source-container reuse. |
 | REQ-010 | Direct lifecycle/log/storage checks and offline smoke run. | No prohibited content persistence or document-processing network dependency. |
 | REQ-011 | Boundary fixtures and measured limits; cancellation and view-cap checks. | Rejection above admitted limits, complete review or visible rejection, honest cooperative cancellation. |
 | REQ-012 | Rehearsal on the prepared Windows 11 x64 demonstration machine. | Launch with documented Python/dependency setup and installed Evergreen WebView2; recorded environment and successful offline document workflows. |
@@ -35,6 +35,7 @@ commands in the locked `.venv` are: `.\.venv\Scripts\python.exe -m privataph`,
 - For the same accepted span, test absent, approved, conflicting, and format-incompatible labels. Masking and the complete lexical tag set must remain unchanged; only supported classification evidence and the reported classification may differ.
 - Test document adapters with a compact synthetic fixture corpus covering the explicitly supported contract and representative unsupported structures, verifying that omissions cause warnings.
 - Reopen representative generated PDFs, compare their extractable logical text with the expected sanitized content, and rescan that text. Enforce the absence of copied source metadata, annotations, attachments, and other source structures primarily through the exporter boundary, which accepts only a `SanitizedDocument`, rather than through exhaustive inspection of every PDF object class.
+- For regenerated DOCX under [Decision 027](DECISIONS.md#decision-027-regenerated-sanitized-docx-output), verify expected ZIP parts and well-formed XML, compare `docx2python` extractable text with expected sanitized content allowing only Unicode-whitespace differences, and rescan for zero actionable matches. Check paragraph/table roundtrips, every output ZIP member for synthetic identifier leakage, fixed application metadata, invalid XML-character rejection, and source/destination preservation. Exact source formatting is outside scope.
 - Test the export, ephemeral-lifecycle, and no-network privacy invariants directly; keep full application end-to-end workflows few and representative.
 
 ### Exact checks and independent references
@@ -83,6 +84,15 @@ The full installed suite then passes via `.\.venv\Scripts\python.exe -m pytest -
 self-test. Hardware capacity benchmarks were not rerun.
 
 ## Adapter and export evidence
+
+Decision 027 documentation reconciliation (2026-12-06) changes accepted scope
+wording, not application behavior. Verified the existing DOCX exporter and UI/test
+contract against that wording; the DOCX pipeline, export-worker, and hardening/demo
+files pass together (`29 passed`, 8.20 s) via
+`.\.venv\Scripts\python.exe -m pytest tests/test_phase5_docx_pipeline.py tests/test_export_worker.py tests/test_phase6_hardening_and_demo.py -q`.
+The recorded `222 passed` full-suite result remains the prior implementation
+verification; the full suite and hardware benchmarks were not rerun for this
+documentation-only change.
 
 Export-worker regressions (`tests/test_export_worker.py`) pause actual TXT/PDF/DOCX
 export workflows using events, without timing sleeps. They verify prompt accepted
@@ -229,7 +239,7 @@ are optional future distribution checks, not demonstration acceptance criteria.
 Phases 1–6 unit, equivalence, property, UI/bridge, TXT, PDF, DOCX, hardening,
 security-audit, and offline demo-kit rehearsal suites pass on Windows 11 x64
 (`tests/test_phase1_ui_feasibility.py` through `tests/test_phase6_hardening_and_demo.py`,
-`201 passed` in `pytest`). All verification commands, measured hardware numbers,
+`222 passed` in the latest recorded full `pytest` suite, including follow-up regressions). Phase 6 originally recorded `201 passed`. Verification commands, measured hardware numbers,
 and synthetic demo fixtures are recorded above and in
 [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Optional PyInstaller packaging
 remains deferred per [Decision 026](DECISIONS.md#decision-026-demonstration-first-delivery).

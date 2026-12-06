@@ -1,6 +1,6 @@
 # PrivataPH Architecture
 
-- **Document version:** 1.1.0
+- **Document version:** 1.2.0
 - **Updated:** 2026-12-06; Phases 0–6 implemented and verified under Decision 026
 - **Status:** Implemented and verified on Windows 11 x64 (`uv.lock` verified, measured `ApplicationLimits` active)
 - **Purpose:** Describe the implemented architecture, module/bridge contracts, runtime stack, and measured operational limits.
@@ -16,8 +16,8 @@ Implementation choices, dependency versions (`uv.lock`), and measured admission 
 | 1 | Desktop shell and bridge | **pywebview**, with a small explicit Python API exposed through `js_api` | Supplies a desktop window and the bridge without a separate application server. |
 | 2 | Browser engine and platform | **Windows 11 x64**, explicit `edgechromium`, using an installed **Evergreen WebView2 runtime** | Supports the embedded desktop interface on a prepared demonstration machine without runtime bundling. |
 | 3 | Frontend approach | **Plain HTML, CSS, and JavaScript**, with bundled scripts and a handwritten stylesheet | Meets the limited screen and interaction requirements without a frontend framework or Node build pipeline. |
-| 4 | Python runtime | **Standard CPython 3.13 x64**, initially targeting **3.13.18** | Inherited runtime candidate; availability and compatibility remain to be verified. Use the ordinary build rather than the free-threaded variant. |
-| 5 | Dependency versions | The **candidate pins in section 3**, promoted into `uv.lock` after compatibility checks | Makes the first environment reproducible without claiming untested versions are compatible. |
+| 4 | Python runtime | **Standard CPython 3.13.18 x64** | Verified on the prepared Windows 11 demonstration machine; use the ordinary build rather than the free-threaded variant. |
+| 5 | Dependency versions | The **verified pins in section 3** and tested `uv.lock` | Records the environment used by the synthetic verification suites; compatibility claims remain limited to that environment. |
 | 6 | Resource and display limits | **Measured admission limits before the final demonstration**, with explicit display caps in section 4 | Keeps numeric safety claims grounded in fixtures rather than guesses. |
 | 7 | Automata rendering | **Cytoscape.js**, initially its built-in `breadthfirst` layout with stable input order | Provides graph drawing, automatic placement, arrows, labels, and state styling with one bundled library. |
 | 8 | Interface workflow | One window with **Review** and **Automata** tabs; input and export controls stay visible | Keeps the practical workflow and required academic explanation easy to reach. |
@@ -27,7 +27,7 @@ Implementation choices, dependency versions (`uv.lock`), and measured admission 
 | 12 | Internal records and bridge API | **Frozen dataclasses**, immutable collections, explicit JSON-compatible view records, and the operations in section 7 | Keeps compiler stages typed while limiting serialization to the actual UI boundary. |
 | 13 | TXT conventions | Strict UTF-8 input with an optional leading BOM; **UTF-8 output without BOM and LF newlines** | Gives deterministic output and simple cross-platform fixtures. |
 | 14 | PDF presentation | **ReportLab Platypus**, **A4 portrait**, **20 mm margins**, bundled static **Noto Sans Regular and Bold**, **11 pt body text with 15 pt leading** | Produces a readable document without reconstructing the original layout. |
-| 15 | Export comparison | Exact TXT comparison; PDF comparison allowing only **whitespace differences**, followed by rescanning | Accommodates generated line wrapping while detecting missing, added, or reordered non-whitespace content. |
+| 15 | Export comparison | Exact TXT comparison; reopened PDF/DOCX comparison allowing only **whitespace differences**, followed by rescanning | Checks generated text sequence; DOCX also requires expected package parts and well-formed XML. |
 | 16 | Testing and fixtures | **pytest**, **Hypothesis** for selected controller properties, checked-in synthetic fixtures, and a small manual demonstration smoke checklist | Gives strong evidence for the formal core with limited UI automation. |
 
 ## 2. Desktop and educational interface
@@ -56,17 +56,17 @@ Cytoscape renders graph data produced by Python. It does not construct the acade
 
 ## 3. Runtime and dependency versions
 
-Use the selected `pyproject.toml` / `uv.lock` approach. Phase 0 created minimal `pyproject.toml`, `.python-version`, and a **provisional** `uv.lock` verified on Windows 11 x64 using **uv 0.13.9** and uv-managed **CPython 3.13.18 x64** (standard non-freethreaded build). Python `3.13` (PEP 719) is in `security` status (end-of-life `2029-10`), and `3.13.18` is source-only on the official [release index](https://www.python.org/downloads/source/), so Windows x64 binaries are obtained through uv's managed Python distribution. See the [version-status page](https://devguide.python.org/versions/) and [Phase 0 verification record](IMPLEMENTATION_PLAN.md#phase-0-verification-record-2026-12-06) for exact resolved versions.
+Use the selected `pyproject.toml` / `uv.lock` approach. Phase 0 created minimal `pyproject.toml`, `.python-version`, and an initially provisional `uv.lock`, subsequently promoted after compatibility checks, on Windows 11 x64 using **uv 0.13.9** and uv-managed **CPython 3.13.18 x64** (standard non-freethreaded build). Python `3.13` (PEP 719) is in `security` status (end-of-life `2029-10`), and `3.13.18` is source-only on the official [release index](https://www.python.org/downloads/source/), so Windows x64 binaries are obtained through uv's managed Python distribution. See the [version-status page](https://devguide.python.org/versions/) and [Phase 0 verification record](IMPLEMENTATION_PLAN.md#phase-0-verification-record-2026-12-06) for exact resolved versions.
 
 The following pins were resolved in Phase 0 and verified across Phases 0–6 on Windows 11 x64 (Evergreen WebView2 `158.0.4370.61`, `CPython 3.13.18 x64`, `uv.lock` SHA-256 `3c4eddf81d20cf796fc71906ded0c734d9bb9b2d5a98ad9b8dc7623f17366688`). Vendored `Cytoscape.js 3.35.0` and static `Noto Sans 2.015` Regular/Bold TTF files (with licenses) are stored under `assets/vendor/`.
 
-| Package or asset | Candidate pin | Role / source |
+| Package or asset | Verified version in the recorded Phase 0–6 environment | Role / source |
 | --- | --- | --- |
 | pywebview | 6.2.1 | [Desktop window and bridge](https://pypi.org/project/pywebview/6.2.1/) |
 | pdfplumber | 0.11.11 | [PDF extraction](https://pypi.org/project/pdfplumber/0.11.11/) |
 | pypdf | 7.1.1 | [PDF eligibility checks and output inspection](https://pypi.org/project/pypdf/7.1.1/) |
 | docx2python | 3.7.2 | [DOCX reading](https://pypi.org/project/docx2python/3.7.2/) |
-| lxml | 6.1.3 | [Narrow OOXML coverage checks](https://pypi.org/project/lxml/6.1.3/) |
+| lxml | 6.1.3 | [Narrow OOXML coverage checks and regenerated DOCX construction/validation](https://pypi.org/project/lxml/6.1.3/) |
 | ReportLab | 5.1.0 | [Sanitized PDF generation](https://pypi.org/project/reportlab/5.1.0/) |
 | PyYAML | 6.0.4 | [Catalog loading](https://pypi.org/project/PyYAML/6.0.4/) |
 | pytest | 9.2.0 | [Development/test only](https://pypi.org/project/pytest/9.2.0/) |
@@ -75,9 +75,9 @@ The following pins were resolved in Phase 0 and verified across Phases 0–6 on 
 | Cytoscape.js | 3.35.0 | [Bundled JavaScript distribution](https://github.com/cytoscape/cytoscape.js/releases/tag/v3.35.0) |
 | Noto Sans | 2.015 | [Bundled static Regular/Bold TTF files and license](https://github.com/notofonts/latin-greek-cyrillic/releases/tag/NotoSans-v2.015) |
 
-Let uv resolve transitive dependencies, including Python.NET, then commit the resulting lock after the relevant import, UI, and fixture compatibility checks pass. Packaging checks are not a prerequisite. Do not hand-pin transitive packages independently. If a candidate fails, change the smallest incompatible component and record why. Use `uv sync --locked` for repeatable development and demonstration setup. [uv locking documentation](https://docs.astral.sh/uv/concepts/projects/sync/)
+The checked-in lock includes resolved transitive dependencies, including Python.NET, and passed import, UI, and fixture checks. For future updates, let uv resolve transitive dependencies and validate the resulting lock with the relevant checks before committing it. Packaging checks are not a prerequisite; do not hand-pin transitive packages independently. Use `uv sync --locked` for repeatable development and demonstration setup. [uv locking documentation](https://docs.astral.sh/uv/concepts/projects/sync/)
 
-Vendor the released Cytoscape script and font files with their license notices and source versions. Use the released JavaScript directly; a Node package manager is unnecessary for this frontend. A tested lock and a recorded installed WebView2 version remain demonstration evidence, not claims made by the candidate table. PyInstaller and its build configuration are optional future packaging work, not demonstration dependencies.
+Vendor the released Cytoscape script and font files with their license notices and source versions. Use the released JavaScript directly; a Node package manager is unnecessary for this frontend. The tested lock and recorded installed WebView2 version define the demonstration evidence; the table records those versions, not compatibility with every environment. PyInstaller and its build configuration are optional future packaging work, not demonstration dependencies.
 
 ## 4. Limits and responsiveness
 
@@ -152,7 +152,7 @@ Generate PDF with the summary's A4/font settings. Flow paragraphs and ordinary t
 
 Bundle the static Noto Sans Regular/Bold files and their OFL notice. Check font coverage for every non-whitespace character before generation. A missing glyph or unsupported script-rendering requirement must block PDF export with an explanation; never replace text silently with a box or question mark. TXT remains available. A Unicode-capable font does not imply support for every script.
 
-Generate DOCX from validated `SanitizedDocument` only (`privataph/exporters/docx_exporter.py`), building a fresh minimal OOXML package with zero source metadata, annotations, revisions, headers, or embedded attachments, and verifying well-formed XML, `docx2python` non-whitespace parity, and zero actionable rescan hits before atomic publication.
+Generate DOCX from validated `SanitizedDocument` only (`privataph/exporters/docx_exporter.py`), building a fresh minimal OOXML package with sanitized paragraphs and ordinary tables. Copy no source metadata, annotations, revisions, headers, footers, comments, embedded images, or attachments; fixed application-generated metadata is permitted. Verify expected package parts and well-formed XML, then use `docx2python` to compare reopened text with sanitized logical content after line-ending normalization and Unicode-whitespace removal only. Require zero actionable rescan hits before atomic publication. Invalid XML characters or failed verification block that export; TXT fallback remains available. This regenerated output is accepted by [Decision 027](DECISIONS.md#decision-027-regenerated-sanitized-docx-output); editing the original container and exact source-layout preservation remain excluded.
 
 For verification, compare TXT exactly with expected serialized sanitized text. For PDF, extract text with `pypdf`, normalize line endings, remove Unicode whitespace from both expected and extracted text, and require the resulting code-point sequences to be identical. Do not case-fold, strip punctuation, normalize digits, or discard arbitrary control characters. Then rescan the extracted text with the same generated recognizer and require no actionable identifiers. Whitespace-insensitive comparison verifies content sequence only; fixture checks separately verify readable paragraphs, tables, and pagination. Keep temporary output, human review, destination safety, and atomic publication from Decision 016.
 
@@ -202,7 +202,7 @@ The logical package boundaries below are implemented under `privataph/`.
 | `automata` | Expression parsing, finite-length analysis, immutable stages, compilation and equivalence. | No document libraries or UI dependencies. |
 | `engine` | Scanning, context, classification, masking, safe traces. | Consumes normalized contracts and compiled catalog, never parser or UI objects. |
 | `documents` | Normalized units, anchors, relationships, warnings, concrete importers. | Adapters own parsing libraries; no identifier recognition inside adapters. |
-| `exporters` | TXT and regenerated PDF generation and verification. | Accept only `SanitizedDocument`; no original parser object or source container. |
+| `exporters` | TXT and regenerated PDF/DOCX generation and verification. | Accept only `SanitizedDocument`; no original parser object or source container. |
 | `application` | Orchestration, worker, session, cancellation, safe failures, review and publication. | Coordinates public module contracts. |
 | `bridge` | Allowlisted request/result projections for the interface. | No arbitrary evaluation, Python objects, or unrestricted filesystem access. |
 

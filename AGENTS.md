@@ -9,8 +9,9 @@ decisions when the task crosses boundaries or leaves a question unresolved.
 Use README.md for onboarding and IMPLEMENTATION_PLAN.md when choosing or planning
 development work. Reuse context already read unless it has changed.
 
-The project is currently documentation-only. Do not assume source, fixtures,
-`pyproject.toml`, `uv.lock`, build scripts, or test commands exist.
+The prototype now has source, synthetic fixtures, `pyproject.toml`, and a tested
+`uv.lock`. See README.md for verified setup, launch, and test commands; do not
+assume additional build or packaging scripts exist.
 
 ## Authority and scope
 
@@ -23,7 +24,8 @@ The project is currently documentation-only. Do not assume source, fixtures,
 
 Consult the owning section when its rules affect the task. Resolve
 conflicts explicitly. Archive files and generated graphs are historical or derived
-context, not active requirements. Candidate pins are unverified, not a tested lock.
+context, not active requirements. Use `pyproject.toml` and the tested `uv.lock`;
+historical candidate pins are not a replacement for that lock.
 
 ## Working conventions
 
@@ -41,9 +43,10 @@ context, not active requirements. Candidate pins are unverified, not a tested lo
 
 ## Commands and verification
 
-No application install/run/test/build commands are verified yet. Follow the next
-implementation task to establish them and update README.md when they work.
-Do not install candidate versions merely because they appear in the architecture.
+Verified setup, run, and test commands are recorded in README.md, with evidence
+and limitations in docs/TESTING.md. Use the project declaration and lock for
+dependencies; do not install historical candidates independently. Portable build
+and packaging work remains optional under Decision 026.
 
 For documentation changes, check affected links, anchors, and cross-references;
 verify catalog content, decision IDs, or status claims when the edit touches them.
