@@ -44,6 +44,7 @@ from privataph.engine import (
     EngineLimitExceededError,
     RedactionEngine,
 )
+from privataph.engine.models import SanitizedDocument
 from privataph.exporters import (
     ExportError,
     ExportReceipt,
@@ -143,6 +144,7 @@ class PrivataPHService:
             warning_count=warning_count,
             cancelling=cancelling,
             error=self._error,
+            receipt=self._last_receipt,
         )
 
     def catalog_summary(self) -> dict[str, object]:
@@ -647,7 +649,9 @@ class PrivataPHService:
                 "export_allowed": True,
             }
 
-    def _verify_export_gates_locked(self, generation: int, fmt: str) -> None:
+    def _verify_export_gates_locked(
+        self, generation: int, fmt: str, *, expected_state: OperationState = OperationState.READY
+    ) -> None:
         self._require_generation_locked(generation)
         if fmt not in ("txt", "pdf", "docx"):
             raise ServiceError(
@@ -655,7 +659,7 @@ class PrivataPHService:
                 "Only sanitized TXT, PDF, and DOCX exports are supported.",
             )
         if (
-            self._state is not OperationState.READY
+            self._state is not expected_state
             or self._active_doc is None
             or self._active_result is None
         ):
@@ -683,6 +687,7 @@ class PrivataPHService:
     def check_export_preconditions(self, generation: int, fmt: str = "txt") -> None:
         """Verify review and warning gates before presenting the destination dialog."""
         with self._lock:
+            self._require_not_busy_locked()
             self._verify_export_gates_locked(generation, fmt)
 
     def check_destination_path(
@@ -707,17 +712,56 @@ class PrivataPHService:
         destination: Path,
         *,
         allow_overwrite: bool = False,
-    ) -> ExportReceipt:
-        """Run verified, non-destructive sanitized TXT or PDF export."""
+    ) -> OperationStatus:
+        """Start verified sanitized export on the single operation worker."""
         with self._lock:
+            self._require_not_busy_locked()
             self._verify_export_gates_locked(generation, fmt)
             assert self._active_result is not None
-            sanitized = self._active_result.sanitized
-            source_guard = self._active_source_path
+            cancel_event = threading.Event()
+            self._cancel_event = cancel_event
+            self._last_receipt = None
+            self._error = None
+            self._state = OperationState.BUSY
+            self._stage = OperationStage.EXPORTING
+            self._active_future = self._executor.submit(
+                self._run_export_job,
+                generation,
+                cancel_event,
+                fmt,
+                destination,
+                allow_overwrite,
+                self._active_result.sanitized,
+                self._active_source_path,
+            )
+            return self._status_locked()
+
+    def _run_export_job(
+        self,
+        generation: int,
+        cancel_event: threading.Event,
+        fmt: str,
+        destination: Path,
+        allow_overwrite: bool,
+        sanitized: SanitizedDocument,
+        source_guard: Path | None,
+    ) -> None:
+        def check_active_locked() -> None:
+            if self._closed or cancel_event.is_set() or self._generation != generation:
+                raise EngineCancelledError("Export cancelled.")
 
         def pre_publish_check() -> None:
             with self._lock:
-                self._verify_export_gates_locked(generation, fmt)
+                check_active_locked()
+                self._verify_export_gates_locked(
+                    generation, fmt, expected_state=OperationState.BUSY
+                )
+
+        def rescan(text: str) -> int:
+            with self._lock:
+                check_active_locked()
+                self._stage = OperationStage.VERIFYING
+            return self.engine.count_actionable_hits(text)
 
         if fmt == "pdf":
             exporter_fn = export_pdf
@@ -726,21 +770,41 @@ class PrivataPHService:
         else:
             exporter_fn = export_txt
         try:
+            pre_publish_check()
             receipt = exporter_fn(
                 sanitized,
                 destination,
-                rescan_fn=self.engine.count_actionable_hits,
+                rescan_fn=rescan,
                 source_path_guard=source_guard,
                 allow_overwrite=allow_overwrite,
                 pre_publish_check=pre_publish_check,
             )
-        except ExportError as exc:
-            raise ServiceError(exc.code, exc.safe_message) from exc
-
-        with self._lock:
-            if self._generation == generation:
+            with self._lock:
+                check_active_locked()
                 self._last_receipt = receipt
-        return receipt
+                self._state = OperationState.READY
+                self._stage = OperationStage.EXPORTED
+        except EngineCancelledError:
+            pass
+        except Exception as exc:
+            with self._lock:
+                if self._generation == generation and not cancel_event.is_set() and not self._closed:
+                    # Retain review so a format-specific failure still permits TXT fallback.
+                    self._state = OperationState.READY
+                    self._stage = OperationStage.FAILED
+                    self._error = (
+                        SafeError(exc.code, exc.safe_message)
+                        if isinstance(exc, (ExportError, ServiceError))
+                        else SafeError("INTERNAL_ERROR", "Export failed safely.")
+                    )
+        finally:
+            with self._lock:
+                if self._cancel_event is cancel_event:
+                    self._cancel_event = None
+                    if self._state is OperationState.CANCELLING and not self._closed:
+                        self._state = OperationState.IDLE
+                        self._stage = OperationStage.CANCELLED
+                        self._error = None
 
     def cancel(self, generation: int) -> OperationStatus:
         """Cooperatively cancel an active operation and invalidate the generation."""
@@ -748,13 +812,12 @@ class PrivataPHService:
             self._require_generation_locked(generation)
             if self._cancel_event is not None:
                 self._cancel_event.set()
-            worker_running = (
-                self._active_future is not None and not self._active_future.done()
-            )
+            # Cleanup clears this event under the lock before the future completes.
+            cleanup_pending = self._cancel_event is not None
             self._generation += 1
             self._clear_session_locked()
             self._error = None
-            if worker_running:
+            if cleanup_pending:
                 self._state = OperationState.CANCELLING
                 self._stage = OperationStage.CANCELLED
             else:
@@ -772,8 +835,9 @@ class PrivataPHService:
             self._generation += 1
             self._clear_session_locked()
             self._error = None
-            self._state = OperationState.IDLE
-            self._stage = OperationStage.IDLE
+            cleanup_pending = self._cancel_event is not None
+            self._state = OperationState.CANCELLING if cleanup_pending else OperationState.IDLE
+            self._stage = OperationStage.CANCELLED if cleanup_pending else OperationStage.IDLE
             return self._status_locked()
 
     def wait_for_idle(self, timeout: float = 10.0) -> None:

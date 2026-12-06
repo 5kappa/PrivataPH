@@ -173,6 +173,7 @@ def test_live_app_self_test_end_to_end_and_profile_cleanup() -> None:
     assert checks["trace_total"] > 1
     assert checks["trace_step_next"] == 1
     assert checks["trace_step_reset"] == 0
+    assert checks["export_ui_verified"] is True
     assert checks["closed_ok"] is True
     assert checks["dom_wiped_after_close"] is True
     assert checks["final_review_loaded"] is False

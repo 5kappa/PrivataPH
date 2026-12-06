@@ -225,7 +225,13 @@ def _run_case_worker(case_id: str) -> dict[str, object]:
                 service.confirm_review(st.generation, [])
                 out_path = tmp_dir / "out.txt"
                 t2 = time.perf_counter()
-                receipt = service.export_document(st.generation, "txt", out_path)
+                service.export_document(st.generation, "txt", out_path)
+                service.wait_for_idle(timeout=60.0)
+                status = service.operation_status(st.generation)
+                if status.error is not None:
+                    raise RuntimeError(status.error.code)
+                receipt = status.receipt
+                assert receipt is not None
                 t_exp = round((time.perf_counter() - t2) * 1000, 1)
                 return {
                     "case": case_id,
@@ -366,7 +372,13 @@ def _run_case_worker(case_id: str) -> dict[str, object]:
                 service.confirm_review(st.generation, [])
                 out_path = tmp_dir / f"out_{pages}p.pdf"
                 t2 = time.perf_counter()
-                receipt = service.export_document(st.generation, "pdf", out_path)
+                service.export_document(st.generation, "pdf", out_path)
+                service.wait_for_idle(timeout=60.0)
+                status = service.operation_status(st.generation)
+                if status.error is not None:
+                    raise RuntimeError(status.error.code)
+                receipt = status.receipt
+                assert receipt is not None
                 t_exp = round((time.perf_counter() - t2) * 1000, 1)
                 return {
                     "case": case_id,
@@ -481,7 +493,13 @@ def _run_case_worker(case_id: str) -> dict[str, object]:
                 service.confirm_review(st.generation, [])
                 out_path = tmp_dir / f"out_{case_id}.docx"
                 t2 = time.perf_counter()
-                receipt = service.export_document(st.generation, "docx", out_path)
+                service.export_document(st.generation, "docx", out_path)
+                service.wait_for_idle(timeout=60.0)
+                status = service.operation_status(st.generation)
+                if status.error is not None:
+                    raise RuntimeError(status.error.code)
+                receipt = status.receipt
+                assert receipt is not None
                 t_exp = round((time.perf_counter() - t2) * 1000, 1)
                 return {
                     "case": case_id,

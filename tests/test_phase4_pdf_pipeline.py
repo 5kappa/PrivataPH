@@ -349,7 +349,9 @@ def test_end_to_end_ordinary_and_wrapped_pdf_roundtrip_and_non_destructive(
         dialogs.save_pdf_path = dest_ord
         exp_resp = bridge.export(gen, "pdf")
         assert exp_resp["ok"] is True
-        receipt = exp_resp["data"]
+        assert exp_resp["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        receipt = bridge.operation_status(gen)["data"]["receipt"]
         assert receipt["status"] == ExportStatus.VERIFIED.value
         assert receipt["output_format"] == "pdf"
         assert receipt["redaction_count"] == exp_ord["expected_finding_count"]
@@ -397,6 +399,9 @@ def test_end_to_end_ordinary_and_wrapped_pdf_roundtrip_and_non_destructive(
         dialogs.save_pdf_path = wrap_out
         wexp = bridge.export(wgen, "pdf")
         assert wexp["ok"] is True
+        assert wexp["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(wgen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
         w_extracted = "\n".join(
             (p.extract_text() or "") for p in PdfReader(str(wrap_out)).pages
         )
@@ -423,7 +428,10 @@ def test_cross_format_export_font_coverage_and_sanitized_boundary(
         service.get_review(st_paste.generation)
         service.confirm_review(st_paste.generation, [])
         paste_pdf = tmp_path / "paste_to_pdf.pdf"
-        r1 = service.export_document(st_paste.generation, "pdf", paste_pdf)
+        service.export_document(st_paste.generation, "pdf", paste_pdf)
+        service.wait_for_idle()
+        r1 = service.operation_status(st_paste.generation).receipt
+        assert r1 is not None
         assert r1.status is ExportStatus.VERIFIED
         extracted = "\n".join((p.extract_text() or "") for p in PdfReader(str(paste_pdf)).pages)
         assert "000-111-222" not in extracted
@@ -436,7 +444,10 @@ def test_cross_format_export_font_coverage_and_sanitized_boundary(
         service.get_review(st_pdf.generation)
         service.confirm_review(st_pdf.generation, [])
         pdf_txt = tmp_path / "pdf_to_txt.txt"
-        r2 = service.export_document(st_pdf.generation, "txt", pdf_txt)
+        service.export_document(st_pdf.generation, "txt", pdf_txt)
+        service.wait_for_idle()
+        r2 = service.operation_status(st_pdf.generation).receipt
+        assert r2 is not None
         assert r2.status is ExportStatus.VERIFIED
         txt_out = pdf_txt.read_text(encoding="utf-8")
         assert service.engine.count_actionable_hits(txt_out) == 0
@@ -446,13 +457,19 @@ def test_cross_format_export_font_coverage_and_sanitized_boundary(
         service.wait_for_idle()
         service.get_review(st_emoji.generation)
         service.confirm_review(st_emoji.generation, [])
-        with pytest.raises(ServiceError) as font_err:
-            service.export_document(st_emoji.generation, "pdf", tmp_path / "blocked.pdf")
-        assert font_err.value.code == "PDF_FONT_COVERAGE_UNSUPPORTED"
+        service.export_document(st_emoji.generation, "pdf", tmp_path / "blocked.pdf")
+        service.wait_for_idle()
+        failed_export = service.operation_status(st_emoji.generation)
+        assert failed_export.state is OperationState.READY
+        assert failed_export.error.code == "PDF_FONT_COVERAGE_UNSUPPORTED"
+        assert failed_export.receipt is None
         assert not (tmp_path / "blocked.pdf").exists()
 
         fallback_txt = tmp_path / "emoji_fallback.txt"
-        r3 = service.export_document(st_emoji.generation, "txt", fallback_txt)
+        service.export_document(st_emoji.generation, "txt", fallback_txt)
+        service.wait_for_idle()
+        r3 = service.operation_status(st_emoji.generation).receipt
+        assert r3 is not None
         assert r3.status is ExportStatus.VERIFIED
         assert "000-111-222" not in fallback_txt.read_text(encoding="utf-8")
 

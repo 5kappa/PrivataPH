@@ -3,6 +3,8 @@
 
   var cyInstance = null;
   var pollTimer = null;
+  var pollVersion = 0;
+  var exportPending = false;
   var playTimer = null;
   var activeGeneration = 0;
   var reviewData = null;
@@ -133,6 +135,7 @@
   }
 
   function stopPolling() {
+    pollVersion += 1;
     if (pollTimer !== null) {
       window.clearInterval(pollTimer);
       pollTimer = null;
@@ -154,6 +157,7 @@
     stopPolling();
     stopTracePlayback();
     reviewData = null;
+    exportPending = false;
     traceData = null;
     traceStepIndex = 0;
 
@@ -448,7 +452,7 @@
   }
 
   function updateConfirmGateState() {
-    if (!reviewData) {
+    if (!reviewData || exportPending) {
       el("btn-confirm-review").disabled = true;
       el("btn-export-txt").disabled = true;
       el("btn-export-pdf").disabled = true;
@@ -900,9 +904,11 @@
 
   function startStatusPolling(gen) {
     stopPolling();
+    var version = pollVersion;
     var api = getApi();
     function pollOnce() {
       api.operation_status(gen).then(function (resp) {
+        if (version !== pollVersion || gen !== activeGeneration) { return; }
         if (!resp || !resp.ok || !resp.data) {
           stopPolling();
           if (resp && resp.error) {
@@ -922,7 +928,18 @@
         );
         if (st.state === "READY") {
           stopPolling();
-          loadReadyReview(gen);
+          if (exportPending) {
+            exportPending = false;
+            el("btn-cancel-op").disabled = true;
+            updateConfirmGateState();
+            if (st.error) {
+              showError(st.error.message);
+            } else if (st.receipt) {
+              showExportReceipt(st.receipt);
+            }
+          } else {
+            loadReadyReview(gen);
+          }
         } else if (st.state === "FAILED") {
           stopPolling();
           el("btn-cancel-op").disabled = true;
@@ -1088,6 +1105,10 @@
     var api = getApi();
     if (!api || !activeGeneration) { return; }
     api.close_document(activeGeneration).then(function (resp) {
+      if (!resp || !resp.ok) {
+        showError(resp && resp.error ? resp.error.message : "Unable to close document.");
+        return;
+      }
       if (resp && resp.ok && resp.generation) {
         activeGeneration = resp.generation;
         window.__PRIVATAPH_STATE__.generation = activeGeneration;
@@ -1095,9 +1116,14 @@
       }
       el("paste-input").value = "";
       clearDocumentUiState();
-      setStatusBadge("IDLE");
+      setStatusBadge(resp.data.state);
       hideError();
-      showInfo("Document closed and session memory cleared.");
+      if (resp.data.state === "CANCELLING") {
+        showInfo("Document closed; waiting for worker cleanup…");
+        startStatusPolling(activeGeneration);
+      } else {
+        showInfo("Document closed and session memory cleared.");
+      }
     });
   });
 
@@ -1127,26 +1153,42 @@
 
   function handleExportFormat(fmt) {
     var api = getApi();
-    if (!api || !activeGeneration) { return; }
-    api.export(activeGeneration, fmt).then(function (resp) {
+    if (!api || !activeGeneration || exportPending) { return; }
+    var gen = activeGeneration;
+    exportPending = true;
+    updateConfirmGateState();
+    el("export-receipt-box").hidden = true;
+    api.export(gen, fmt).then(function (resp) {
+      if (gen !== activeGeneration) { return; }
       if (!resp || !resp.ok) {
+        exportPending = false;
+        updateConfirmGateState();
         showError(resp && resp.error ? resp.error.message : "Export failed.");
         return;
       }
       if (resp.data && resp.data.cancelled) {
+        exportPending = false;
+        updateConfirmGateState();
         showInfo("Export cancelled by user.");
         return;
       }
       hideError();
-      var r = resp.data;
-      var box = el("export-receipt-box");
-      box.textContent =
-        "Export " + r.status + " (" + r.output_format.toUpperCase() + "): " +
-        String(r.output_size_bytes) + " bytes, " +
-        String(r.redaction_count) + " redactions applied, catalog " +
-        r.catalog_version + " (" + r.catalog_hash.slice(0, 12) + "…).";
-      box.hidden = false;
+      hideInfo();
+      setStatusBadge(resp.data.state);
+      el("btn-cancel-op").disabled = false;
+      setText("op-progress-text", "Stage: " + resp.data.stage);
+      startStatusPolling(gen);
     });
+  }
+
+  function showExportReceipt(r) {
+    var box = el("export-receipt-box");
+    box.textContent =
+      "Export " + r.status + " (" + r.output_format.toUpperCase() + "): " +
+      String(r.output_size_bytes) + " bytes, " +
+      String(r.redaction_count) + " redactions applied, catalog " +
+      r.catalog_version + " (" + r.catalog_hash.slice(0, 12) + "…).";
+    box.hidden = false;
   }
 
   el("btn-export-txt").addEventListener("click", function () {

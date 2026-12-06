@@ -65,6 +65,35 @@ testable without importing document libraries or launching a window.
 
 ## Adapter and export evidence
 
+Export-worker regressions (`tests/test_export_worker.py`) pause actual TXT/PDF/DOCX
+export workflows using events, without timing sleeps. They verify prompt accepted
+status, execution off the caller thread, rejection of overlapping exports and
+imports, `EXPORTING` / `VERIFYING` / `EXPORTED` status, safe receipts, safe failure
+and retry, and cancellation or document closure before publication. Both new and
+existing destinations are checked for preservation, temporary candidates are
+removed before accepting a replacement operation, and invalidated sessions return
+no receipt. Existing pipeline and demo tests await completion and read receipts or
+errors through operation status. The live desktop self-test confirms Review and
+Export TXT through the actual buttons, polling, and receipt display using a
+synthetic document and a temporary destination instead of a native save dialog.
+The benchmark runner likewise waits for completed export before recording time;
+the earlier capacity measurements below have not been rerun for this correction.
+
+Verified on 2026-12-06 with the existing Windows CPython 3.13.18 / pytest 9.2.0
+environment and unchanged dependency declarations/lock:
+`.\.venv\Scripts\python.exe -m pytest -q` reports `217 passed` in 28.54 s,
+including all 16 export-worker regressions and the live desktop self-test.
+`node --check privataph/ui/assets/app.js` also passes.
+
+Cleanup-completion regression: four additional event-controlled cases pause an
+analysis or export job after its cleanup returns but before its executor future
+completes. Cancel and Close Document must return `IDLE` in this interval, while new
+operations remain blocked until the future completes. All four cases reproduced
+the permanent `CANCELLING` state before the fix. State invalidation now checks the
+cancellation event under the cleanup lock; future completion still gates new work.
+The full suite passes after this correction (`221 passed`, 29.98 s) using the same
+Python/pytest environment and command above, including the live desktop self-test.
+
 Test normalized units, hard breaks, justified soft joins, precision labels, and
 the adjacent DOCX label-cell relationship separately from recognition. Include
 PDF wraps and page breaks, DOCX formatting-split paragraphs and ordinary tables,

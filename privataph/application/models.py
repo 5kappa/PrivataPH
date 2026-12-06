@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from privataph.exporters import ExportReceipt
 
 APPROVED_PRIVACY_NOTICE = (
     "PrivataPH is an academic, local-first redaction tool that uses formally "
@@ -40,6 +44,9 @@ class OperationStage(str, Enum):
     IMPORTING = "IMPORTING"
     SCANNING = "SCANNING"
     RESOLVING = "RESOLVING"
+    EXPORTING = "EXPORTING"
+    VERIFYING = "VERIFYING"
+    EXPORTED = "EXPORTED"
     READY_FOR_REVIEW = "READY_FOR_REVIEW"
     CANCELLED = "CANCELLED"
     FAILED = "FAILED"
@@ -77,6 +84,7 @@ class OperationStatus:
     warning_count: int
     cancelling: bool
     error: SafeError | None = None
+    receipt: ExportReceipt | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -88,4 +96,5 @@ class OperationStatus:
             "warning_count": self.warning_count,
             "cancelling": self.cancelling,
             "error": self.error.to_dict() if self.error is not None else None,
+            "receipt": self.receipt.to_dict() if self.receipt is not None else None,
         }

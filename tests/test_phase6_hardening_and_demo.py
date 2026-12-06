@@ -537,7 +537,9 @@ def test_offline_demo_kit_end_to_end_rehearsal(
         dialogs.save_txt_path = paste_out_txt
         exp_paste = bridge.export(p_gen, "txt")
         assert exp_paste["ok"] is True
-        assert exp_paste["data"]["status"] == ExportStatus.VERIFIED.value
+        assert exp_paste["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(p_gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
         assert service.engine.count_actionable_hits(paste_out_txt.read_text(encoding="utf-8")) == 0
         assert bridge.close_document(p_gen)["ok"] is True
 
@@ -554,7 +556,9 @@ def test_offline_demo_kit_end_to_end_rehearsal(
         assert bridge.confirm_review(t_gen, [])["ok"] is True
         txt_out = tmp_path / "demo_txt_sanitized.txt"
         dialogs.save_txt_path = txt_out
-        assert bridge.export(t_gen, "txt")["data"]["status"] == ExportStatus.VERIFIED.value
+        assert bridge.export(t_gen, "txt")["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(t_gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
         assert hashlib.sha256(txt_src.read_bytes()).hexdigest() == txt_sha
         assert service.engine.count_actionable_hits(txt_out.read_text(encoding="utf-8")) == 0
 
@@ -583,7 +587,9 @@ def test_offline_demo_kit_end_to_end_rehearsal(
         dialogs.save_pdf_path = pdf_out
         pdf_exp = bridge.export(pdf_gen, "pdf")
         assert pdf_exp["ok"] is True
-        assert pdf_exp["data"]["status"] == ExportStatus.VERIFIED.value
+        assert pdf_exp["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(pdf_gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
         assert hashlib.sha256(pdf_src.read_bytes()).hexdigest() == pdf_sha
         re_pdf_text = "\n".join((p.extract_text() or "") for p in PdfReader(str(pdf_out)).pages)
         for forbidden in exp_pdf["forbidden_substrings"]:
@@ -630,7 +636,9 @@ def test_offline_demo_kit_end_to_end_rehearsal(
         dialogs.save_docx_path = docx_out
         docx_exp = bridge.export(docx_gen, "docx")
         assert docx_exp["ok"] is True
-        assert docx_exp["data"]["status"] == ExportStatus.VERIFIED.value
+        assert docx_exp["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(docx_gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
         assert hashlib.sha256(docx_src.read_bytes()).hexdigest() == docx_sha
 
         # Inspect every XML part of exported DOCX + roundtrip re-scan
@@ -647,7 +655,9 @@ def test_offline_demo_kit_end_to_end_rehearsal(
         # Also verify DOCX -> PDF export succeeds with Noto Sans
         docx_out_pdf = tmp_path / "demo_docx_to_pdf.pdf"
         dialogs.save_pdf_path = docx_out_pdf
-        assert bridge.export(docx_gen, "pdf")["data"]["status"] == ExportStatus.VERIFIED.value
+        assert bridge.export(docx_gen, "pdf")["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(docx_gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
 
         # Verify zero raw PII leaked into logs
         for forbidden in exp_txt["forbidden_substrings"] + exp_docx["forbidden_substrings"]:
