@@ -1,7 +1,7 @@
 # PrivataPH Testing Strategy
 
 - **Updated:** 2026-12-07
-- **Status:** Phases 1–6 and follow-up fixes verified on Windows 11 x64; latest full suite: `304 passed, 4 skipped`, including automated desktop/WebView2 checks. The four opt-in real-Word preview checks separately passed outside the sandbox. See [slice 4](#pdf-highlighting-slice-4-integration-and-regression--2026-12-07). Phase-specific test counts and lock checks below retain their original environment and timing records.
+- **Status:** Phases 1–6 and follow-up fixes verified on Windows 11 x64; latest full suite: `312 passed, 4 skipped`, including automated desktop/WebView2 checks and the cleanup-failure follow-up below. The four opt-in real-Word preview checks separately passed outside the sandbox during [slice 4](#pdf-highlighting-slice-4-integration-and-regression--2026-12-07). Phase-specific test counts and lock checks below retain their original environment and timing records.
 
 The [PRD](PRD.md) owns requirements, the [catalog](PATTERN_CATALOG.md) owns
 identifier policies, and the [architecture](ARCHITECTURE.md) owns contracts.
@@ -259,7 +259,7 @@ are optional future distribution checks, not demonstration acceptance criteria.
 Phases 1–6 unit, equivalence, property, UI/bridge, TXT, PDF, DOCX, hardening,
 security-audit, and offline demo-kit rehearsal suites pass on Windows 11 x64
 (`tests/test_phase1_ui_feasibility.py` through `tests/test_phase6_hardening_and_demo.py`,
-`304 passed, 4 skipped` in the latest full `pytest` suite; all four opt-in Word checks also passed separately outside the sandbox). Phase 6 originally recorded `201 passed`. Verification commands, measured hardware numbers,
+`312 passed, 4 skipped` in the latest full `pytest` suite; all four opt-in Word checks also passed separately outside the sandbox during slice 4). Phase 6 originally recorded `201 passed`. Verification commands, measured hardware numbers,
 and synthetic demo fixtures are recorded above and in
 [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Optional PyInstaller packaging
 remains deferred per [Decision 026](DECISIONS.md#decision-026-demonstration-first-delivery).
@@ -546,3 +546,37 @@ recorded above. F2 navigation and a dedicated PDF viewer remain separate work.
 The DOCX feasibility/retention limits and separate final DOCX release acceptance
 remain as documented in the [DOCX plan](DOCX_PREVIEW_PLAN.tmp.md).
 `pyproject.toml` and `uv.lock` are unchanged. No staging, commit or push occurred.
+
+## Preview cleanup failure follow-up — 2026-12-07
+
+Fixed a review finding in `_run_docx_preview`: its stale-result guard discarded
+cleanup failures after export or replacement cancelled a preview. The close/cancel
+`CANCELLING` path alone could report them. Cleanup failures now latch separately
+at service level and serialize as `preview_cleanup_error` in operation status,
+independent of generation, operation errors, export receipts and review state.
+A separate persistent alert survives normal error clearing and document closure.
+Only safe error metadata crosses this boundary; stale content stays discarded.
+
+Eight deterministic service cases pause the old preview and following operation
+to check the error while the successor is BUSY and after completion. They cover
+export/replacement, successful cleanup versus `PREVIEW_CLEANUP_FAILED`, and
+successful versus failed successor operations. They verify separate primary
+errors/receipts, no old preview restoration, replacement text and persistence on
+close. The automated WebView2 regression also replaces a running DOCX preview
+with pasted text, injects cleanup failure, and checks the persistent alert and
+absence of the old image after replacement and closure.
+
+Focused service/export run: **50 passed in 12.76s**. Automated viewer run:
+**2 passed in 16.38s**. Full command:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Full result: **312 passed, 4 skipped in 65.89s**, in the same locked environment
+as slice 4. The skips are the opt-in real-Word converter cases; the converter and
+Word helper were not changed or rerun for this service/status/UI fix. No manual
+application inspection or screenshots were performed. Dependency declarations
+and lock are unchanged.
+After guarding the alert's text update against repeated polling announcements,
+the automated viewer tests were rerun: **2 passed in 15.05s**.

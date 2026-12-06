@@ -12,6 +12,7 @@ from reportlab.pdfgen import canvas
 from privataph.application import OperationState, PrivataPHService, ServiceError
 from privataph.application import service as service_module
 from privataph.bridge import PrivataPHBridge
+from privataph.documents import DocumentImportError
 from privataph.previews.docx_preview import DocxPreview, PreviewError
 
 
@@ -137,6 +138,78 @@ def test_export_cancels_only_pending_preview(session, monkeypatch, tmp_path):
     assert service.get_review(gen)["review_confirmed"]
     assert service.operation_status(gen).receipt is not None
     assert service._docx_preview is None
+
+
+@pytest.mark.parametrize("action", ["export", "replacement"])
+@pytest.mark.parametrize("cleanup_failure", [False, True])
+@pytest.mark.parametrize("successor_failure", [False, True])
+def test_interrupted_preview_cleanup_is_independent_of_successor(
+    session, monkeypatch, tmp_path, action, cleanup_failure, successor_failure,
+):
+    service, gen, _ = session
+    started, release = threading.Event(), threading.Event()
+    successor_started, successor_release = threading.Event(), threading.Event()
+
+    def convert(*args, cancel_check, **kwargs):
+        started.set()
+        assert release.wait(5)
+        assert cancel_check()
+        code = "PREVIEW_CLEANUP_FAILED" if cleanup_failure else "PREVIEW_CANCELLED"
+        raise PreviewError(code, "Synthetic preview cleanup result.")
+
+    job_name = "_run_export_job" if action == "export" else "_run_analysis_job"
+    original_job = getattr(service, job_name)
+
+    def successor(*args, **kwargs):
+        successor_started.set()
+        assert successor_release.wait(5)
+        return original_job(*args, **kwargs)
+
+    def fail_successor(*args, **kwargs):
+        if action == "export":
+            raise ServiceError("SYNTHETIC_EXPORT_FAILED", "Synthetic export failure.")
+        raise DocumentImportError("SYNTHETIC_IMPORT_FAILED", "Synthetic import failure.")
+
+    monkeypatch.setattr(service_module, "convert_docx_preview", convert)
+    monkeypatch.setattr(service, job_name, successor)
+    if successor_failure:
+        monkeypatch.setattr(service_module, "export_txt" if action == "export" else "import_paste_text", fail_successor)
+    service.docx_preview(gen, True)
+    bridge = PrivataPHBridge(service, object())
+    try:
+        assert started.wait(5)
+        if action == "export":
+            current = service.export_document(gen, "txt", tmp_path / "sanitized.txt")
+        else:
+            current = service.submit_text("Synthetic replacement")
+        release.set()
+        assert successor_started.wait(5)
+        busy = bridge.operation_status(current.generation)["data"]
+        assert busy["state"] == "BUSY"
+        assert bool(busy["preview_cleanup_error"]) is cleanup_failure
+        if cleanup_failure:
+            assert busy["preview_cleanup_error"]["code"] == "PREVIEW_CLEANUP_FAILED"
+        assert service._docx_preview is None
+    finally:
+        release.set()
+        successor_release.set()
+    service.wait_for_idle()
+    final = bridge.operation_status(current.generation)["data"]
+    assert final["preview_cleanup_error"] == busy["preview_cleanup_error"]
+    if successor_failure:
+        expected = "SYNTHETIC_EXPORT_FAILED" if action == "export" else "SYNTHETIC_IMPORT_FAILED"
+        assert final["error"]["code"] == expected
+    else:
+        assert final["state"] == "READY" and final["error"] is None
+        review = service.get_review(current.generation)
+        assert review["source_format"] == ("docx" if action == "export" else "paste")
+        if action == "export":
+            assert final["receipt"] is not None and review["review_confirmed"]
+        else:
+            assert review["units"][0]["text"] == "Synthetic replacement"
+    assert service._docx_preview is None
+    closed = service.close_document(current.generation)
+    assert closed.to_dict()["preview_cleanup_error"] == busy["preview_cleanup_error"]
 
 
 def test_late_page_image_is_rejected_after_close(session, monkeypatch):

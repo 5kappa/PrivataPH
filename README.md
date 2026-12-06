@@ -5,7 +5,7 @@ selected Philippine identifier formats. Its educational core constructs and
 explains regular-expression syntax trees, tagged finite automata, and deterministic
 redaction rather than delegating recognition to a platform regex engine.
 
-**Status:** Phases 0–6 complete and offline-demonstration ready on Windows 11 x64 (`uv 0.13.13` in the latest setup verification, managed `CPython 3.13.18 x64`, Evergreen WebView2 `158.0.4370.61`). Latest full `pytest` suite: `304 passed, 4 skipped`; the four opt-in real-Word preview checks separately passed outside the sandbox. See [final preview regression evidence](docs/TESTING.md#pdf-highlighting-slice-4-integration-and-regression--2026-12-07). `uv.lock` is verified and Cytoscape.js `3.35.0` and static Noto Sans `2.015` assets are vendored under [assets/vendor/](assets/vendor/ASSETS.md). Optional PyInstaller portable packaging remains deferred future work under [Decision 026](docs/DECISIONS.md#decision-026-demonstration-first-delivery).
+**Status:** Phases 0–6 complete and offline-demonstration ready on Windows 11 x64 (`uv 0.13.13` in the latest setup verification, managed `CPython 3.13.18 x64`, Evergreen WebView2 `158.0.4370.61`). Latest full `pytest` suite: `312 passed, 4 skipped`; the four opt-in real-Word preview checks separately passed outside the sandbox. See [preview regression evidence](docs/TESTING.md#preview-cleanup-failure-follow-up--2026-12-07). `uv.lock` is verified and Cytoscape.js `3.35.0` and static Noto Sans `2.015` assets are vendored under [assets/vendor/](assets/vendor/ASSETS.md). Optional PyInstaller portable packaging remains deferred future work under [Decision 026](docs/DECISIONS.md#decision-026-demonstration-first-delivery).
 
 ## Begin development
 

@@ -96,6 +96,8 @@ class PrivataPHService:
         self._docx_preview: DocxPreview | None = None
         self._preview_state = "IDLE"
         self._preview_error: SafeError | None = None
+        # An unresolved cleanup failure belongs to the service, not a document generation.
+        self._preview_cleanup_error: SafeError | None = None
         self._preview_cancel: threading.Event | None = None
         self._preview_future: Future[None] | None = None
         self._review_fetched = False
@@ -167,6 +169,7 @@ class PrivataPHService:
             cancelling=cancelling,
             error=self._error,
             receipt=self._last_receipt,
+            preview_cleanup_error=self._preview_cleanup_error,
         )
 
     def catalog_summary(self) -> dict[str, object]:
@@ -667,8 +670,10 @@ class PrivataPHService:
                 self._preview_state = "READY" if preview else "FAILED"
         finally:
             with self._lock:
+                cleanup_failed = error is not None and error.code == "PREVIEW_CLEANUP_FAILED"
+                if not self._closed and cleanup_failed:
+                    self._preview_cleanup_error = error
                 if not self._closed and event.is_set() and self._state is OperationState.CANCELLING and self._cancel_event is None:
-                    cleanup_failed = error is not None and error.code == "PREVIEW_CLEANUP_FAILED"
                     self._state = OperationState.FAILED if cleanup_failed else OperationState.IDLE
                     self._stage = OperationStage.FAILED if cleanup_failed else OperationStage.CANCELLED
                     self._error = error if cleanup_failed else None

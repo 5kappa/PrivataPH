@@ -38,6 +38,7 @@ def _run_viewer_check(source):
     calls = []
     conversion_started, conversion_release = threading.Event(), threading.Event()
     page_started, page_release = threading.Event(), threading.Event()
+    cleanup_started, cleanup_release = threading.Event(), threading.Event()
     render_page = service_module.render_docx_page
 
     def convert(snapshot, document, findings, **kwargs):
@@ -163,12 +164,35 @@ def _run_viewer_check(source):
             wait("window.__PRIVATAPH_STATE__.reviewLoaded && document.getElementById('docx-preview-tools').hidden")
             assert window.evaluate_js("!document.getElementById('docx-page-image').hasAttribute('src')")
             assert service._docx_preview is None
+            if not is_pdf:
+                def fail_cleanup(*args, cancel_check, **kwargs):
+                    cleanup_started.set()
+                    assert cleanup_release.wait(10)
+                    assert cancel_check()
+                    raise PreviewError("PREVIEW_CLEANUP_FAILED", "Synthetic preview cleanup could not be confirmed.")
+
+                service_module.convert_docx_preview = fail_cleanup
+                window.evaluate_js("document.getElementById('btn-open-docx').click()")
+                assert cleanup_started.wait(5)
+                preview_gen = service._generation
+                window.evaluate_js("window.__privataphSubmitForTest('Synthetic replacement after cleanup failure')")
+                wait(f"window.__PRIVATAPH_STATE__.generation > {preview_gen}")
+                cleanup_release.set()
+                wait("!document.getElementById('preview-cleanup-error-banner').hidden")
+                wait("window.__PRIVATAPH_STATE__.reviewLoaded && document.getElementById('highlighted-preview').textContent.includes('Synthetic replacement after cleanup failure')")
+                assert window.evaluate_js("document.getElementById('preview-cleanup-error-banner').textContent") == "Synthetic preview cleanup could not be confirmed."
+                assert service._docx_preview is None
+                assert window.evaluate_js("!document.getElementById('docx-page-image').hasAttribute('src')")
+                window.evaluate_js("document.getElementById('btn-close-doc').click()")
+                wait("!window.__PRIVATAPH_STATE__.reviewLoaded")
+                assert window.evaluate_js("!document.getElementById('preview-cleanup-error-banner').hidden")
             result["ok"] = True
         except Exception:
             result["error"] = traceback.format_exc()
         finally:
             conversion_release.set()
             page_release.set()
+            cleanup_release.set()
             service.shutdown()
             window.destroy()
 

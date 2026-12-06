@@ -85,6 +85,7 @@ class OperationStatus:
     cancelling: bool
     error: SafeError | None = None
     receipt: ExportReceipt | None = None
+    preview_cleanup_error: SafeError | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -97,4 +98,5 @@ class OperationStatus:
             "cancelling": self.cancelling,
             "error": self.error.to_dict() if self.error is not None else None,
             "receipt": self.receipt.to_dict() if self.receipt is not None else None,
+            "preview_cleanup_error": self.preview_cleanup_error.to_dict() if self.preview_cleanup_error is not None else None,
         }

@@ -79,6 +79,13 @@
     window.__PRIVATAPH_STATE__.error = null;
   }
 
+  function showPreviewCleanupError(error) {
+    if (!error) { return; }
+    var banner = el("preview-cleanup-error-banner");
+    if (banner.textContent !== error.message) { banner.textContent = error.message; }
+    banner.hidden = false;
+  }
+
   function showInfo(message) {
     var banner = el("info-banner");
     if (banner) {
@@ -411,6 +418,9 @@
         return;
       }
       docxPreviewStatus = resp.data;
+      if (resp.data.error && resp.data.error.code === "PREVIEW_CLEANUP_FAILED") {
+        showPreviewCleanupError(resp.data.error);
+      }
       if (resp.data.state === "BUSY") {
         setText("docx-preview-status", (resp.data.source_format === "pdf" ? "Preparing original PDF pages." :
           "Preparing original pages in Word.") + " Extracted text is shown meanwhile.");
@@ -1153,6 +1163,7 @@
           return;
         }
         setStatusBadge(st.state);
+        showPreviewCleanupError(st.preview_cleanup_error);
         setText(
           "op-progress-text",
           "Stage: " + st.stage + " | units: " + String(st.unit_count) + " | findings: " + String(st.finding_count)
@@ -1206,6 +1217,7 @@
     hideInfo();
     clearDocumentUiState();
     activeGeneration = resp.generation;
+    showPreviewCleanupError(resp.data.preview_cleanup_error);
     window.__PRIVATAPH_STATE__.generation = activeGeneration;
     setText("meta-generation", String(activeGeneration));
     setStatusBadge(resp.data.state);
@@ -1333,6 +1345,7 @@
         setText("meta-generation", String(activeGeneration));
       }
       clearDocumentUiState();
+      showPreviewCleanupError(resp.data.preview_cleanup_error);
       if (resp.data.state === "CANCELLING") {
         setStatusBadge("CANCELLING");
         setText("op-progress-text", "Stage: cancelling (waiting for worker cleanup)...");
@@ -1362,6 +1375,7 @@
       clearDocumentUiState();
       setStatusBadge(resp.data.state);
       hideError();
+      showPreviewCleanupError(resp.data.preview_cleanup_error);
       if (resp.data.state === "CANCELLING") {
         showInfo("Document closed; waiting for worker cleanup…");
         startStatusPolling(activeGeneration);

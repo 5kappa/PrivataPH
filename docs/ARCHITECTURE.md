@@ -165,7 +165,7 @@ Expose only these application operations through one dedicated API object. Other
 | `catalog_summary()` | Return available pattern IDs and safe display metadata. |
 | `open_file()` | Ask Python to display the native file dialog, then start import/analysis. |
 | `submit_text(text)` | Start the same workflow for pasted input. |
-| `operation_status(generation)` | Return bounded progress/state/error records for the active operation. |
+| `operation_status(generation)` | Return bounded progress/state/error records for the active operation, including an independent service-level `preview_cleanup_error`. |
 | `review(generation)` | Return complete admitted review content, findings, and warnings. |
 | `docx_preview(generation, start=False)` | Request or poll optional DOCX/PDF page preparation; return only safe source-format/state/count/error metadata. Existing name retained for both formats. |
 | `docx_preview_page(generation, page_index)` | Return one bounded in-memory PNG data URL for the active preview; reject invalid pages and stale sessions. |
@@ -307,6 +307,14 @@ worker with its own cancellation event and keeps only active-session PDF bytes.
 Preview preparation does not change document readiness or review confirmation;
 export interrupts a pending preview before using the same worker. Close/cancel
 reports CANCELLING until preview cleanup completes, and reports cleanup failure.
+`PREVIEW_CLEANUP_FAILED` is also retained independently of document generation
+and operation state. The preview worker records this safe error even when its
+content result is stale after export or replacement. `operation_status` exposes
+it through `preview_cleanup_error` without replacing an operation error or export
+receipt. A separate persistent alert survives document replacement/closure and
+ordinary error clearing. It remains for the service lifetime; successful work on
+another document cannot prove the earlier cleanup succeeded. No stale document
+content or preview is restored, and review/export gates are unchanged.
 Page rasterization uses the same worker with bounded dimensions (1000px width,
 4096px height and approximately four million pixels), no multi-page cache, and
 generation checks before and after rendering. The UI retains only the current
