@@ -1,0 +1,188 @@
+schema_version: "1.0.0"
+catalog_version: "1.0.1"
+
+patterns:
+  - id: PHILSYS_PCN
+    priority: 10
+    boundary_policy: NUM_BOUNDARY
+    normalizer: DIGITS_ONLY_16
+    mask_policy: GENERIC_REDACTED
+    redaction_requirement: FORMAT_SUFFICIENT
+    context_labels:
+      - "PCN"
+      - "PhilSys Card Number"
+      - "National ID Card Number"
+    review_date: "2026-11-22"
+    sources:
+      - title: "PSA and BSP explanation of the 16-digit PCN and 12-digit PSN"
+        url: "https://psa.gov.ph/content/psa-bsp-promote-philid-card-security-and-verification-features"
+      - title: "Official PhilSys Check example using a 4-4-4-4 PCN"
+        url: "https://verify.philsys.gov.ph/"
+      - title: "PSA Digital National ID advisory showing a compact 16-digit card number"
+        url: "https://philsys.gov.ph/wp-content/uploads/2024/06/Public-Advisory-on-the-acceptance-of-digital-National-ID.pdf"
+    variants:
+      - id: compact_16
+        expression: 'D{16}'
+        classification_requirement: CONTEXT_REQUIRED
+        max_display_length: 16
+      - id: grouped_4_4_4_4
+        expression: 'D{4}"-"D{4}"-"D{4}"-"D{4}'
+        classification_requirement: CONTEXT_REQUIRED
+        max_display_length: 19
+
+  - id: BIR_TIN
+    priority: 20
+    boundary_policy: NUM_BOUNDARY
+    normalizer: BIR_TIN_SPLIT
+    mask_policy: GENERIC_REDACTED
+    redaction_requirement: FORMAT_SUFFICIENT
+    context_labels:
+      - "TIN"
+      - "Taxpayer Identification Number"
+    review_date: "2026-11-22"
+    sources:
+      - title: "BIR Revenue Regulations No. 16-2005: 9-digit TIN plus 3-digit branch code"
+        url: "https://bir-cdn.bir.gov.ph/BIR/pdf/26116rr16-2005.pdf"
+      - title: "BIR Revenue Regulations No. 7-2012: 9-digit TIN proper plus a 4-digit branch code"
+        url: "https://bir-cdn.bir.gov.ph/BIR/pdf/63012RR%207-2012.pdf"
+      - title: "BIR RMC No. 25-2024 Annex A: separate 9-digit TIN and 4-digit branch-code fields"
+        url: "https://bir-cdn.bir.gov.ph/BIR/pdf/RMC%20No.%2025-2024%20Annex%20A.pdf"
+      - title: "BIR RMC No. 66-2024 Annex A: 9-digit TIN plus 5-digit branch code"
+        url: "https://bir-cdn.bir.gov.ph/BIR/pdf/RMC%20No.%2066-2024%20Annex%20A.pdf"
+      - title: "BIR Form 1701-MS August 2024 guide: 14-digit TIN with a 5-digit branch code"
+        url: "https://bir-cdn.bir.gov.ph/BIR/pdf/1701-MS%20Guide%20August%202024%20ENCS_Final.pdf"
+    variants:
+      - id: base_compact
+        expression: 'D{9}'
+        classification_requirement: CONTEXT_REQUIRED
+        max_display_length: 9
+      - id: base_grouped
+        expression: 'D{3}"-"D{3}"-"D{3}'
+        classification_requirement: CONTEXT_REQUIRED
+        max_display_length: 11
+      - id: branch_compact
+        expression: 'D{12} | D{13} | D{14}'
+        classification_requirement: CONTEXT_REQUIRED
+        max_display_length: 14
+      - id: branch_grouped
+        expression: 'D{3}"-"D{3}"-"D{3}"-"(D{3} | D{4} | D{5})'
+        classification_requirement: CONTEXT_REQUIRED
+        max_display_length: 17
+
+  - id: SSS_NUMBER
+    priority: 30
+    boundary_policy: NUM_BOUNDARY
+    normalizer: DIGITS_ONLY_10
+    mask_policy: GENERIC_REDACTED
+    redaction_requirement: FORMAT_SUFFICIENT
+    context_labels:
+      - "SS Number"
+      - "SSS Number"
+      - "Social Security Number"
+    review_date: "2026-11-22"
+    sources:
+      - title: "SSS My.SSS guide requiring a 10-digit SS number without spaces or dashes"
+        url: "https://www.sss.gov.ph/sss/DownloadContent?fileName=SSSForm_MySSS_Brochure.pdf"
+      - title: "SSS Form R-3 instructions and compact 10-digit examples"
+        url: "https://www.sss.gov.ph/wp-content/uploads/2022/03/SSSForms_Contribution_Collection_List.pdf"
+    variants:
+      - id: compact_10
+        expression: 'D{10}'
+        classification_requirement: CONTEXT_REQUIRED
+        max_display_length: 10
+
+  - id: PHILHEALTH_PIN
+    priority: 40
+    boundary_policy: NUM_BOUNDARY
+    normalizer: DIGITS_ONLY_12
+    mask_policy: GENERIC_REDACTED
+    redaction_requirement: FORMAT_SUFFICIENT
+    context_labels:
+      - "PhilHealth PIN"
+      - "PhilHealth Identification Number"
+    review_date: "2026-11-22"
+    sources:
+      - title: "PhilHealth Claim Form 4 guidelines specifying 12 digits and 2-9-1 format"
+        url: "https://www.philhealth.gov.ph/downloads/accreditation/PhilHealthClaim4_Guidelines.pdf"
+      - title: "PhilHealth Electronic Claims guide identifying the final digit as a modulus-11 check digit"
+        url: "https://www.philhealth.gov.ph/downloads/eclaims/PhilHealth_Electronic_Claims_Implementation_Guide_v3.1_20130122.pdf"
+    variants:
+      - id: compact_12
+        expression: 'D{12}'
+        classification_requirement: CONTEXT_REQUIRED
+        max_display_length: 12
+      - id: grouped_2_9_1
+        expression: 'D{2}"-"D{9}"-"D'
+        classification_requirement: FORMAT_SUFFICIENT
+        max_display_length: 14
+
+  - id: PAGIBIG_MID
+    priority: 50
+    boundary_policy: NUM_BOUNDARY
+    normalizer: DIGITS_ONLY_12
+    mask_policy: GENERIC_REDACTED
+    redaction_requirement: FORMAT_SUFFICIENT
+    context_labels:
+      - "Pag-IBIG MID"
+      - "Pag-IBIG MID Number"
+    review_date: "2026-11-22"
+    sources:
+      - title: "Pag-IBIG Member's Data Form V12 defining a unique 12-digit MID"
+        url: "https://www.pagibigfund.gov.ph/document/pdf/dlforms/providentrelated/PFF039_MembersDataForm_V12.pdf"
+      - title: "Official Pag-IBIG event form showing a 4-4-4 MID example"
+        url: "https://events.pagibigfund.gov.ph/events/day-2-october-20-2026-afternoon-1pm-onwards/register"
+    variants:
+      - id: compact_12
+        expression: 'D{12}'
+        classification_requirement: CONTEXT_REQUIRED
+        max_display_length: 12
+      - id: grouped_4_4_4
+        expression: 'D{4}"-"D{4}"-"D{4}'
+        classification_requirement: FORMAT_SUFFICIENT
+        max_display_length: 14
+
+  - id: PH_MOBILE
+    priority: 60
+    boundary_policy: NUM_BOUNDARY
+    normalizer: PH_MOBILE_E164
+    mask_policy: GENERIC_REDACTED
+    redaction_requirement: FORMAT_SUFFICIENT
+    context_labels:
+      - "Mobile Number"
+      - "Mobile No."
+      - "Cellphone Number"
+    review_date: "2026-11-22"
+    sources:
+      - title: "NTC fundamental numbering plan: country code 63, 10-digit national significant number, and trunk prefix 0"
+        url: "https://www.ntc.gov.ph/wp-content/uploads/2015/10/LawsRulesRegulations/MemoCirculars/MC1994/MC-11-5-94.pdf"
+      - title: "NTC registration form showing the local 09xxxxxxxxx shape"
+        url: "https://internal.inms.ntc.gov.ph/register"
+      - title: "ITU notice showing the international +63 9xx xxx xxxx layout"
+        url: "https://www.itu.int/dms_pub/itu-t/opb/sp/T-SP-OB.763-2002-PDF-E.pdf"
+      - title: "Official Pag-IBIG form showing +63 with a grouped 912 345 6789 mobile input"
+        url: "https://events.pagibigfund.gov.ph/events/day-2-october-20-2026-afternoon-1pm-onwards/register"
+    variants:
+      - id: local_compact
+        expression: '"09"D{9}'
+        classification_requirement: FORMAT_SUFFICIENT
+        max_display_length: 11
+      - id: local_spaced
+        expression: '"09"D{2}" "D{3}" "D{4}'
+        classification_requirement: FORMAT_SUFFICIENT
+        max_display_length: 13
+      - id: local_hyphenated
+        expression: '"09"D{2}"-"D{3}"-"D{4}'
+        classification_requirement: FORMAT_SUFFICIENT
+        max_display_length: 13
+      - id: intl_compact
+        expression: '"+639"D{9}'
+        classification_requirement: FORMAT_SUFFICIENT
+        max_display_length: 13
+      - id: intl_spaced
+        expression: '"+63 9"D{2}" "D{3}" "D{4}'
+        classification_requirement: FORMAT_SUFFICIENT
+        max_display_length: 16
+      - id: intl_hyphenated
+        expression: '"+63-9"D{2}"-"D{3}"-"D{4}'
+        classification_requirement: FORMAT_SUFFICIENT
+        max_display_length: 16
