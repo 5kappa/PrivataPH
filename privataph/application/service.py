@@ -32,6 +32,8 @@ from privataph.documents import (
     DocumentImportCancelledError,
     DocumentImportError,
     NormalizedDocument,
+    UnitKind,
+    import_docx_file,
     import_paste_text,
     import_pdf_file,
     import_txt_file,
@@ -45,6 +47,7 @@ from privataph.engine import (
 from privataph.exporters import (
     ExportError,
     ExportReceipt,
+    export_docx,
     export_pdf,
     export_txt,
     serialize_sanitized_txt,
@@ -158,6 +161,8 @@ class PrivataPHService:
                 "max_units": self.limits.max_units,
                 "max_pdf_pages": self.limits.max_pdf_pages,
                 "max_pdf_objects": self.limits.max_pdf_objects,
+                "max_docx_zip_members": self.limits.max_docx_zip_members,
+                "max_docx_expanded_bytes": self.limits.max_docx_expanded_bytes,
                 "max_findings": self.limits.max_findings,
                 "max_diagram_states": self.limits.max_diagram_states,
                 "max_diagram_edges": self.limits.max_diagram_edges,
@@ -297,15 +302,15 @@ class PrivataPHService:
             path = Path(path)
 
         suffix = path.suffix.lower()
-        if suffix == ".docx":
-            raise ServiceError(
-                "FORMAT_NOT_YET_ENABLED",
-                "DOCX ingestion is scheduled for Phase 5; currently Paste, UTF-8 .txt, and machine-readable .pdf files are supported.",
-            )
-        if suffix not in (".txt", ".pdf"):
+        if suffix in (".doc", ".docm"):
             raise ServiceError(
                 "UNSUPPORTED_FORMAT",
-                "Only UTF-8 .txt and machine-readable .pdf files are supported.",
+                "Legacy .doc and macro-enabled .docm files are not supported. Supported formats are UTF-8 .txt, machine-readable .pdf, and ordinary .docx.",
+            )
+        if suffix not in (".txt", ".pdf", ".docx"):
+            raise ServiceError(
+                "UNSUPPORTED_FORMAT",
+                "Only UTF-8 .txt, machine-readable .pdf, and ordinary .docx files are supported.",
             )
 
         try:
@@ -347,6 +352,19 @@ class PrivataPHService:
                         max_bytes=self.limits.max_source_bytes,
                         max_pages=self.limits.max_pdf_pages,
                         max_objects=self.limits.max_pdf_objects,
+                        max_chars=self.limits.max_extracted_chars,
+                        max_units=self.limits.max_units,
+                        cancel_check=cancel_event.is_set,
+                        deadline_monotonic=deadline_monotonic,
+                    )
+            elif suffix == ".docx":
+                def _import_fn(deadline_monotonic: float) -> NormalizedDocument:
+                    return import_docx_file(
+                        path,
+                        generation=gen,
+                        max_bytes=self.limits.max_source_bytes,
+                        max_zip_members=self.limits.max_docx_zip_members,
+                        max_expanded_bytes=self.limits.max_docx_expanded_bytes,
                         max_chars=self.limits.max_extracted_chars,
                         max_units=self.limits.max_units,
                         cancel_check=cancel_event.is_set,
@@ -479,6 +497,8 @@ class PrivataPHService:
                     "redacted_text": sanitized_map[u.unit_id].redacted_text,
                     "anchors": [a.to_dict() for a in u.anchors],
                     "soft_joins": [j.to_dict() for j in u.soft_joins],
+                    "table_row_id": u.table_row_id,
+                    "table_col_index": u.table_col_index,
                 }
                 for u in doc.units
             ]
@@ -497,6 +517,8 @@ class PrivataPHService:
                 }
             )
             soft_join_count = sum(len(u.soft_joins) for u in doc.units)
+            table_cell_count = sum(1 for u in doc.units if u.kind is UnitKind.TABLE_CELL)
+            relationship_count = len(doc.relationships)
 
             specific_count = sum(
                 1 for f in result.findings if f.is_specific_classification
@@ -525,6 +547,8 @@ class PrivataPHService:
                     "unit_count": len(doc.units),
                     "page_count": page_count,
                     "soft_join_count": soft_join_count,
+                    "table_cell_count": table_cell_count,
+                    "relationship_count": relationship_count,
                     "total_code_points": doc.total_code_points,
                     "finding_count": len(result.findings),
                     "specific_count": specific_count,
@@ -612,10 +636,10 @@ class PrivataPHService:
 
     def _verify_export_gates_locked(self, generation: int, fmt: str) -> None:
         self._require_generation_locked(generation)
-        if fmt not in ("txt", "pdf"):
+        if fmt not in ("txt", "pdf", "docx"):
             raise ServiceError(
                 "UNSUPPORTED_EXPORT_FORMAT",
-                "Only sanitized TXT and sanitized PDF exports are supported.",
+                "Only sanitized TXT, PDF, and DOCX exports are supported.",
             )
         if (
             self._state is not OperationState.READY
@@ -682,7 +706,12 @@ class PrivataPHService:
             with self._lock:
                 self._verify_export_gates_locked(generation, fmt)
 
-        exporter_fn = export_pdf if fmt == "pdf" else export_txt
+        if fmt == "pdf":
+            exporter_fn = export_pdf
+        elif fmt == "docx":
+            exporter_fn = export_docx
+        else:
+            exporter_fn = export_txt
         try:
             receipt = exporter_fn(
                 sanitized,

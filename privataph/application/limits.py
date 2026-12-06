@@ -21,6 +21,8 @@ class ApplicationLimits:
     max_units: int = 100_000
     max_pdf_pages: int = 100
     max_pdf_objects: int = 50_000
+    max_docx_zip_members: int = 500
+    max_docx_expanded_bytes: int = 25 * 1024 * 1024
     max_findings: int = 50_000
     max_processing_seconds: float = 30.0
     max_diagram_states: int = 150

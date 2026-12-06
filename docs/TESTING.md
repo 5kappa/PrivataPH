@@ -1,7 +1,7 @@
 # PrivataPH Testing Strategy
 
 - **Updated:** 2026-12-06
-- **Status:** Phases 1–4 verified on Windows 11 x64 (`.\.venv\Scripts\pytest.exe -v`, `.\.venv\Scripts\python.exe -m privataph --self-test`, `uvx --from uv==0.13.9 uv lock --check`); Phase 5 (DOCX adapter/corpus) and Phase 6 (measured hardware admission/memory limits & offline demonstration rehearsal) remain pending.
+- **Status:** Phases 1–5 verified on Windows 11 x64 (`.\.venv\Scripts\pytest.exe -v`, `.\.venv\Scripts\python.exe -m privataph --self-test`, `uvx --from uv==0.13.9 uv lock --check`); Phase 6 (measured hardware admission/memory limits & offline demonstration rehearsal) remains pending.
 
 The [PRD](PRD.md) owns requirements, the [catalog](PATTERN_CATALOG.md) owns
 identifier policies, and the [architecture](ARCHITECTURE.md) owns contracts.
@@ -76,6 +76,22 @@ in `privataph/documents/pdf_adapter.py`) against checked-in synthetic fixtures i
 - Visual-wrap continuity: `max_font_height_diff_ratio = 0.15`, `min_wrap_vertical_gap_ratio = -0.25`, `max_wrap_vertical_gap_ratio = 0.65`, `max_wrap_line_step_ratio = 1.65`, `max_left_margin_delta_pt = 6.0`, `max_first_line_indent_pt = 36.0`, `min_prose_span_page_ratio = 0.55`, `min_wrap_line_fill_ratio = 0.65`, `wrap_overflow_tolerance_pt = 14.0`.
 - Multi-column rejection: `multi_col_min_gutter_pt = 36.0`, `multi_col_min_gutter_font_ratio = 3.0`, `multi_col_min_side_width_pt = 40.0`, `multi_col_min_aligned_rows = 2`.
 
+Phase 5 verified the DOCX adapter, coverage gate, and sanitized DOCX exporter
+contracts (`privataph/documents/docx_adapter.py`, `privataph/exporters/docx_exporter.py`)
+against checked-in synthetic fixtures in `tests/fixtures/phase2_probes/` and
+`tests/fixtures/phase5_docx/` (`tests/test_phase5_docx_pipeline.py`):
+- Bounded ZIP preflight and streaming expansion checks (`max_docx_zip_members = 500`,
+  `max_docx_expanded_bytes = 25 MiB` provisional bounds), OLE2/ZIP encryption and
+  macro/legacy-`.doc` rejections, and entity-safe `lxml` (`resolve_entities=False`,
+  `no_network=True`, `huge_tree=False`) coverage warnings (`BLOCKING` for headers,
+  footers, footnotes, endnotes, comments, nested tables, textboxes, tracked changes,
+  OLE embeddings, form fields, and content controls; `ACKNOWLEDGEABLE` for embedded
+  images alongside extracted text).
+- Split `<w:r>` run reconstruction (`SoftJoin(offset, "xml_run_merge")`), `<w:br/>`
+  hard `LINE_BREAK` boundaries, `ADJACENT_TABLE_LABEL` context resolution on ordinary
+  tables, raw-XML zero-leak inspection across every exported `.docx` ZIP member, and
+  roundtrip PrivataPH re-scan parity (`findings == ()`).
+
 Provisional admission limits (`ApplicationLimits.is_measured = False`) remain in
 development bounds until Phase 6 hardware benchmarks record measured capacities.
 
@@ -117,12 +133,11 @@ are optional future distribution checks, not demonstration acceptance criteria.
 
 ## Execution and demonstration status
 
-Phases 1–4 unit, equivalence, property, UI/bridge, TXT, and PDF suites pass on
-Windows 11 x64 (`tests/test_phase1_ui_feasibility.py` through
-`tests/test_phase4_pdf_pipeline.py`). Phase 5 (production DOCX adapter and
-fixture checks) and Phase 6 (measured hardware admission/memory benchmarks and
-offline demonstration rehearsal) remain pending. Their execution order is in
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Store safe results with the
+Phases 1–5 unit, equivalence, property, UI/bridge, TXT, PDF, and DOCX suites pass
+on Windows 11 x64 (`tests/test_phase1_ui_feasibility.py` through
+`tests/test_phase5_docx_pipeline.py`). Phase 6 (measured hardware admission/memory
+benchmarks and offline demonstration rehearsal) remains pending. Its execution order
+is in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Store safe results with the
 change or demonstration evidence, including configuration and limits. A candidate pin
 table, a strategy document, or a successful development launch alone is not a
 passing lock, a supported document profile, or a rehearsed working demonstration.

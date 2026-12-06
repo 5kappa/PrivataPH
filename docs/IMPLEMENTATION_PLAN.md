@@ -1,26 +1,39 @@
 # PrivataPH Implementation Plan
 
 - **Updated:** 2026-12-06
-- **Status:** Phases 0–4 complete on Windows 11 x64 (`uv.lock` verified); DOCX adapter/milestone starts at Phase 5.
+- **Status:** Phases 0–5 complete on Windows 11 x64 (`uv.lock` verified); Phase 6 demonstration rehearsal and measured hardware admission limits remain pending.
 
 ## Start here next time
 
-Phases 0–4 (environment lock, desktop UI feasibility, adapter/dependency feasibility,
-Phase 3 formal automata core / Paste & TXT vertical milestone, and Phase 4 production
-PDF ingestion & sanitized PDF export) are complete and verified on Windows 11 x64.
+Phases 0–5 (environment lock, desktop UI feasibility, adapter/dependency feasibility,
+Phase 3 formal automata core / Paste & TXT vertical milestone, Phase 4 production
+PDF ingestion & sanitized PDF export, and Phase 5 production DOCX ingestion &
+sanitized DOCX export) are complete and verified on Windows 11 x64.
 
-### Next task: Phase 5 — DOCX milestone
+### Next task: Phase 6 — Demonstration rehearsal & measured limits
 
-**Question:** Can body paragraphs and ordinary non-nested DOCX tables—including
-the `ADJACENT_TABLE_LABEL` relationship and narrow `lxml`/ZIP coverage checks
-for unsupported headers, footers, footnotes, endnotes, and nested tables—run
-end to end through the same formal automata core, review gate, and TXT/PDF
-exporters?
+**Question:** Do all supported formats (Paste, UTF-8 TXT, machine-readable PDF, and
+ordinary DOCX), cancellation/failure/replacement flows, measured hardware admission
+and peak-memory limits, and offline operation pass end-to-end on the prepared
+Windows 11 x64 demonstration machine?
 
-**Prerequisites:** Read [PATTERN_CATALOG.md](PATTERN_CATALOG.md),
-[ARCHITECTURE.md](ARCHITECTURE.md#6-preprocessing-and-output-rules), and
-[TESTING.md](TESTING.md), and sync the locked environment from the repository
-root (`uv sync --locked`, or `uvx --from uv==0.13.9 uv sync --locked`).
+**Prerequisites:** Read [TESTING.md](TESTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md#4-limits-and-responsiveness),
+and sync the locked environment from the repository root (`uv sync --locked`, or
+`uvx --from uv==0.13.9 uv sync --locked`).
+
+### Phase 5 verification record (2026-12-06)
+
+- **Production DOCX ingestion adapter (`privataph/documents/docx_adapter.py`, `docx2python==3.7.2`, `lxml==6.1.3`):**
+  - Enforces bounded ZIP preflight and streaming expansion checks (`max_docx_zip_members = 500`, `max_docx_expanded_bytes = 25 MiB` provisional bounds in `ApplicationLimits`) without leaking file paths or raw text: rejects malformed/non-ZIP archives and invalid XML (`DOCX_MALFORMED`), OLE2/ZIP-encrypted files (`DOCX_ENCRYPTED`), legacy binary `.doc` (`DOCX_LEGACY_DOC_UNSUPPORTED`), macro-enabled/VBA packages (`DOCX_MACRO_UNSUPPORTED`), image-only DOCX with zero body/table text (`DOCX_IMAGE_ONLY`), text-empty DOCX (`DOCX_EMPTY_TEXT`), and excessive member/expanded limits (`DOCX_TOO_MANY_MEMBERS`, `DOCX_EXPANDED_TOO_LARGE`).
+  - Runs entity-safe, network-free `lxml` inspection (`resolve_entities=False`, `no_network=True`, `dtd_validation=False`, `load_dtd=False`, `huge_tree=False`) to emit `BLOCKING` warnings for out-of-scope constructs: non-empty headers (`DOCX_UNSUPPORTED_HEADER`), footers (`DOCX_UNSUPPORTED_FOOTER`), user footnotes (`DOCX_UNSUPPORTED_FOOTNOTES`), user endnotes (`DOCX_UNSUPPORTED_ENDNOTES`), comments (`DOCX_UNSUPPORTED_COMMENTS`), nested tables (`DOCX_NESTED_TABLE`), text boxes/shape text (`DOCX_UNSUPPORTED_TEXTBOX`), tracked changes (`DOCX_TRACKED_CHANGES`), embedded OLE/attachments (`DOCX_UNSUPPORTED_EMBEDDINGS`), legacy form fields (`DOCX_UNSUPPORTED_FORM_FIELDS`), and non-empty content controls (`DOCX_UNSUPPORTED_CONTENT_CONTROLS`), plus `ACKNOWLEDGEABLE` `DOCX_EMBEDDED_IMAGES_NOT_INSPECTED` when embedded images accompany extracted body/table text.
+  - Reconstructs logical text across split styled `<w:r>` runs with `SoftJoin(offset, reason="xml_run_merge")` metadata (while patching missing `xmlns:r` in-memory for `docx2python 3.7.2` resilience), separates explicit `<w:br/>`/`<w:cr/>` line breaks with `BoundaryKind.LINE_BREAK`, retains `UnitKind.PARAGRAPH` and `UnitKind.TABLE_CELL` units with `AnchorPrecision.CONTAINER` anchors and `PARAGRAPH_BREAK`/`CELL_BREAK`/`ROW_BREAK` boundaries, and emits `RelationshipKind.ADJACENT_TABLE_LABEL` strictly for directly adjacent left-to-right cells in ordinary non-nested table rows.
+- **Sanitized-only DOCX exporter (`privataph/exporters/docx_exporter.py`):**
+  - Accepts only validated `SanitizedDocument` (enforcing zero imports from `NormalizedDocument` or `docx_adapter`), constructs a fresh minimal OOXML `.docx` package (`[Content_Types].xml`, `_rels/.rels`, `word/_rels/document.xml.rels`, `docProps/core.xml`, `word/document.xml`) with zero source metadata, annotations, revisions, headers, or embedded attachments, validates XML character legality (`DOCX_INVALID_XML_CHAR`), writes to an operation-owned temp file in the destination directory, reopens to verify exact archive parts, well-formed XML, `docx2python` Unicode-whitespace-stripped parity, and `count_actionable_hits == 0` rescan parity, and publishes atomically without mutating the source file.
+- **Desktop UI & allowlisted bridge integration (`privataph/application/service.py`, `privataph/bridge/api.py`, `privataph/ui/assets/`):**
+  - Preserved the exact 11 allowlisted `PrivataPHBridge` methods (`open_file` accepts `"all" | "txt" | "pdf" | "docx"`, `export` accepts `"txt" | "pdf" | "docx"`, `.doc`/`.docm` rejected with `UNSUPPORTED_FORMAT`), wired `Open DOCX…` and `Export Sanitized DOCX…` behind the mandatory review and warning-acknowledgement gate, and displays `[split-runs]`/`table_cell` container anchors and adjacent-label summary counts cleanly with session-switch and `Close Document` state clearing.
+- **Verified synthetic corpus & tests (`tests/fixtures/phase5_docx/`, `tests/test_phase5_docx_pipeline.py`):**
+  - Verified split-run TIN/PCN/overlapping 12-digit IDs, non-BMP emoji UTF-16 offset mapping, `ADJACENT_TABLE_LABEL` disambiguation vs non-adjacent 3-column rejection, hard `<w:br/>` boundary preservation, all rejection/warning gates, raw-XML zero-leak checks across every exported `.docx` ZIP member, roundtrip re-scan (`findings == ()`), and cross-format TXT/PDF/DOCX exports.
+- **Still unverified (pending Phase 6):** Measured hardware admission/memory limits (`ApplicationLimits.is_measured` remains `False` with provisional bounds) and offline end-to-end demonstration rehearsal.
 
 ### Phase 4 verification record (2026-12-06)
 
@@ -97,7 +110,7 @@ bundle or completion of every display feature before formal-core development.
 | 2. Adapter/dependency feasibility | Compact PDF/DOCX extraction checks against independently specified synthetic expectations. | **Done (2026-12-06):** Verified synthetic TXT, PDF (`pdfplumber 0.11.11`, `pypdf 7.1.1`), DOCX (`docx2python 3.7.2`, `lxml 6.1.3`), and ReportLab `5.1.0` + Noto Sans `2.015` sanitized PDF round-trip via `tests/test_phase2_adapter_feasibility.py` (`10 passed`); no pin changes needed and `uv.lock` promoted. |
 | 3. First vertical milestone | Catalog, full automata compiler, scanner, resolver, review, bounded educational views, paste/TXT input, TXT export. | **Done (2026-12-06):** Verified bundled `patterns.yaml` v1.0.1, zero `re`/`regex` core imports, exact NFA/DFA & minimized-DFA equivalence, Hypothesis differential parity vs two-pass oracle, review/warning gates, TXT pipeline, and live WebView2 `--self-test` & WM_CLOSE/SIGINT cleanup. |
 | 4. PDF milestone | Ordinary justified-order PDF ingestion, anchors/warnings, regenerated PDF output. | **Done (2026-12-06):** Verified `pdf_adapter.py` (`pypdf 7.1.1` + `pdfplumber 0.11.11`), calibrated `PdfGeometryConfig` visual-wrap/multi-column thresholds across `tests/fixtures/phase4_pdf/`, `pdf_exporter.py` (`reportlab 5.1.0` + `Noto Sans 2.015`) roundtrip & rescan verification, UI/bridge integration, and `test_phase4_pdf_pipeline.py`. |
-| 5. DOCX milestone | Body paragraphs and ordinary non-nested tables, including adjacent label/value context. | Normalized-document contract and coverage fixtures, full review/export through the same core. |
+| 5. DOCX milestone | Body paragraphs and ordinary non-nested tables, including adjacent label/value context. | **Done (2026-12-06):** Verified `docx_adapter.py` (`docx2python 3.7.2` + entity-safe `lxml 6.1.3`), split-run `SoftJoin` & `ADJACENT_TABLE_LABEL` extraction, `docx_exporter.py` raw-XML & roundtrip rescan verification, UI/bridge integration, and `test_phase5_docx_pipeline.py` across `tests/fixtures/phase5_docx/`. |
 | 6. Demonstration rehearsal | Working app on the prepared machine, documented setup/launch, locked dependencies, local assets/licenses, and synthetic demonstration fixtures. | One complete workflow per accepted format, selected cancellation/failure/replacement flows, measured admission limits, privacy and destination checks, and offline document processing. |
 
 The first formal implementation milestone is paste/TXT; PDF and DOCX remain

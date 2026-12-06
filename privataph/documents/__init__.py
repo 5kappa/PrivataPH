@@ -4,6 +4,15 @@ Zero dependency on Python's `re` or `regex` modules, and zero dependency on
 automata, engine, UI, or bridge modules.
 """
 
+from privataph.documents.docx_adapter import (
+    DEFAULT_MAX_DOCX_BYTES,
+    DEFAULT_MAX_DOCX_EXPANDED_BYTES,
+    DEFAULT_MAX_DOCX_ZIP_MEMBERS,
+    DOCX_ADAPTER_NAME,
+    DOCX_ADAPTER_VERSION,
+    import_docx_bytes,
+    import_docx_file,
+)
 from privataph.documents.models import (
     AnchorPrecision,
     BoundaryKind,
@@ -45,12 +54,17 @@ from privataph.documents.text_adapter import (
 __all__ = [
     "AnchorPrecision",
     "BoundaryKind",
+    "DEFAULT_MAX_DOCX_BYTES",
+    "DEFAULT_MAX_DOCX_EXPANDED_BYTES",
+    "DEFAULT_MAX_DOCX_ZIP_MEMBERS",
     "DEFAULT_MAX_PASTE_CHARS",
     "DEFAULT_MAX_PDF_OBJECTS",
     "DEFAULT_MAX_PDF_PAGES",
     "DEFAULT_MAX_SOURCE_BYTES",
     "DEFAULT_MAX_UNITS",
     "DEFAULT_PDF_GEOMETRY",
+    "DOCX_ADAPTER_NAME",
+    "DOCX_ADAPTER_VERSION",
     "DocumentFormat",
     "DocumentImportCancelledError",
     "DocumentImportError",
@@ -68,6 +82,8 @@ __all__ = [
     "UnitKind",
     "UnitRelationship",
     "WarningSeverity",
+    "import_docx_bytes",
+    "import_docx_file",
     "import_paste_text",
     "import_pdf_bytes",
     "import_pdf_file",

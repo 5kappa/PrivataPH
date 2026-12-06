@@ -80,6 +80,7 @@ def test_zero_regex_imports_and_sanitized_exporter_boundary() -> None:
                             "privataph.bridge",
                             "privataph.documents.text_adapter",
                             "privataph.documents.pdf_adapter",
+                            "privataph.documents.docx_adapter",
                         )
                     )
             elif isinstance(node, ast.ImportFrom) and node.module is not None:
@@ -89,6 +90,7 @@ def test_zero_regex_imports_and_sanitized_exporter_boundary() -> None:
                         "privataph.bridge",
                         "privataph.documents.text_adapter",
                         "privataph.documents.pdf_adapter",
+                        "privataph.documents.docx_adapter",
                     )
                 )
                 if node.module.startswith("privataph.documents"):

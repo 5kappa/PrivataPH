@@ -192,6 +192,7 @@
     el("btn-confirm-review").disabled = true;
     el("btn-export-txt").disabled = true;
     el("btn-export-pdf").disabled = true;
+    el("btn-export-docx").disabled = true;
     el("btn-cancel-op").disabled = true;
     el("btn-close-doc").disabled = true;
 
@@ -260,16 +261,38 @@
 
       var numSpan = document.createElement("span");
       numSpan.className = "line-num";
-      numSpan.textContent = unitPageIdx !== null
-        ? "P" + String(unitPageIdx + 1) + "\u00b7" + String(u + 1) + ": "
-        : String(u + 1) + ": ";
+      var firstAnchor = (unit.anchors && unit.anchors.length) ? unit.anchors[0] : null;
+      if (unitPageIdx !== null) {
+        numSpan.textContent = "P" + String(unitPageIdx + 1) + "\u00b7" + String(u + 1) + ": ";
+      } else if (unit.kind === "table_cell" && firstAnchor && firstAnchor.container_id) {
+        numSpan.textContent = firstAnchor.container_id + ": ";
+      } else {
+        numSpan.textContent = String(u + 1) + ": ";
+      }
       lineDiv.appendChild(numSpan);
 
       if (unit.soft_joins && unit.soft_joins.length > 0) {
-        var wrapBadge = document.createElement("span");
-        wrapBadge.className = "wrap-badge";
-        wrapBadge.textContent = "[wrapped]";
-        lineDiv.appendChild(wrapBadge);
+        var hasRunMerge = false;
+        var hasWrap = false;
+        for (var sj = 0; sj < unit.soft_joins.length; sj += 1) {
+          if (unit.soft_joins[sj].reason === "xml_run_merge") {
+            hasRunMerge = true;
+          } else {
+            hasWrap = true;
+          }
+        }
+        if (hasRunMerge) {
+          var runBadge = document.createElement("span");
+          runBadge.className = "wrap-badge";
+          runBadge.textContent = "[split-runs]";
+          lineDiv.appendChild(runBadge);
+        }
+        if (hasWrap) {
+          var wrapBadge = document.createElement("span");
+          wrapBadge.className = "wrap-badge";
+          wrapBadge.textContent = "[wrapped]";
+          lineDiv.appendChild(wrapBadge);
+        }
       }
 
       var unitFindings = findingsByUnit[unit.unit_id] || [];
@@ -323,6 +346,8 @@
       textDiv.appendChild(document.createTextNode(w.message));
       if (w.anchor && w.anchor.page_index !== null && w.anchor.page_index !== undefined) {
         textDiv.appendChild(document.createTextNode(" (Page " + String(w.anchor.page_index + 1) + ")"));
+      } else if (w.anchor && w.anchor.container_id) {
+        textDiv.appendChild(document.createTextNode(" (" + w.anchor.container_id + ")"));
       }
       li.appendChild(textDiv);
 
@@ -374,6 +399,8 @@
           anchorInfo = "page " + String(firstAnchor.page_index + 1) + " (" + String(firstAnchor.precision || "REGION") + ")";
         } else if (firstAnchor.line_index !== null && firstAnchor.line_index !== undefined) {
           anchorInfo = "line " + String(firstAnchor.line_index + 1);
+        } else if (firstAnchor.container_id) {
+          anchorInfo = firstAnchor.container_id + " (" + String(firstAnchor.precision || "CONTAINER") + ")";
         }
       }
       tdSpan.textContent = anchorInfo + " [" + String(f.start) + ", " + String(f.end) + ")";
@@ -425,6 +452,7 @@
       el("btn-confirm-review").disabled = true;
       el("btn-export-txt").disabled = true;
       el("btn-export-pdf").disabled = true;
+      el("btn-export-docx").disabled = true;
       return;
     }
     var hasBlocking = Boolean(reviewData.has_blocking_warnings);
@@ -441,6 +469,7 @@
     el("btn-confirm-review").disabled = hasBlocking || !reviewChecked || !allAcked;
     el("btn-export-txt").disabled = hasBlocking || !reviewData.review_confirmed;
     el("btn-export-pdf").disabled = hasBlocking || !reviewData.review_confirmed;
+    el("btn-export-docx").disabled = hasBlocking || !reviewData.review_confirmed;
   }
 
   function populateTraceScopeDropdown(data) {
@@ -842,6 +871,12 @@
           String(data.summary.page_count || 0) + " page(s), " +
           String(data.summary.unit_count) + " unit(s), " +
           String(data.summary.soft_join_count || 0) + " visual wrap(s)";
+      } else if (data.source_format === "docx") {
+        sourceMetaText =
+          "DOCX (" + data.adapter_name + " v" + data.adapter_version + ") — " +
+          String(data.summary.unit_count) + " unit(s), " +
+          String(data.summary.table_cell_count || 0) + " table cell(s), " +
+          String(data.summary.relationship_count || 0) + " adjacent-label link(s)";
       }
       setText("review-source-meta", sourceMetaText);
       setText(
@@ -1000,6 +1035,12 @@
     api.open_file("pdf").then(handleSubmissionResponse);
   });
 
+  el("btn-open-docx").addEventListener("click", function () {
+    var api = getApi();
+    if (!api) { return; }
+    api.open_file("docx").then(handleSubmissionResponse);
+  });
+
   el("btn-cancel-op").addEventListener("click", function () {
     var api = getApi();
     if (!api || !activeGeneration) { return; }
@@ -1052,7 +1093,7 @@
       hideError();
       reviewData.review_confirmed = true;
       updateConfirmGateState();
-      showInfo("Review confirmed. You may now export sanitized TXT or PDF.");
+      showInfo("Review confirmed. You may now export sanitized TXT, PDF, or DOCX.");
     });
   });
 
@@ -1086,6 +1127,10 @@
 
   el("btn-export-pdf").addEventListener("click", function () {
     handleExportFormat("pdf");
+  });
+
+  el("btn-export-docx").addEventListener("click", function () {
+    handleExportFormat("docx");
   });
 
   el("select-pattern").addEventListener("change", function () {

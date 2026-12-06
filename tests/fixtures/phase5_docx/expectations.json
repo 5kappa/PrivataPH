@@ -1,0 +1,51 @@
+{
+  "description": "Manually specified synthetic expectations for Phase 5 DOCX ingestion and sanitized DOCX export fixtures (zero real PII).",
+  "ordinary_split_runs_and_tables": {
+    "filename": "ordinary_split_runs_and_tables.docx",
+    "expected_unit_count": 19,
+    "expected_table_cell_count": 13,
+    "expected_relationship_count": 7,
+    "expected_warnings": [],
+    "expected_texts": [
+      "TIN: 000-111-222",
+      "Applicant: José Niño",
+      "Ref: 📄000011112222",
+      "12345",
+      "67890",
+      "TIN",
+      "000011112222",
+      "PhilHealth PIN",
+      "00-111111111-2",
+      "Pag-IBIG MID",
+      "0000-1111-2222",
+      "SSS Number",
+      "0011111112",
+      "Notes",
+      "000011112222",
+      "TIN",
+      "Unrelated middle cell",
+      "000011112222",
+      "XML note: <tag> & \"quotes\" 'apos' | Mobile: 09001112222"
+    ],
+    "expected_finding_count": 9,
+    "expected_classifications": [
+      "BIR_TIN",
+      "OVERLAPPING_FORMATS",
+      "BIR_TIN",
+      "PHILHEALTH_PIN",
+      "PAGIBIG_MID",
+      "SSS_NUMBER",
+      "OVERLAPPING_FORMATS",
+      "OVERLAPPING_FORMATS",
+      "PH_MOBILE"
+    ],
+    "forbidden_substrings": [
+      "000-111-222",
+      "000011112222",
+      "00-111111111-2",
+      "0000-1111-2222",
+      "0011111112",
+      "09001112222"
+    ]
+  }
+}

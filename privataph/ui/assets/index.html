@@ -31,6 +31,7 @@
       <div class="action-bar">
         <button id="btn-open-file" type="button">Open UTF-8 TXT…</button>
         <button id="btn-open-pdf" type="button">Open PDF…</button>
+        <button id="btn-open-docx" type="button">Open DOCX…</button>
         <button id="btn-cancel-op" type="button" disabled>Cancel</button>
         <button id="btn-close-doc" type="button" disabled>Close Document</button>
       </div>
@@ -45,7 +46,7 @@
     <section id="panel-review" role="tabpanel" aria-labelledby="tab-btn-review">
       <div class="card input-card">
         <div class="card-header">
-          <h2>1. Paste Plain Text, Open UTF-8 TXT, or Open PDF</h2>
+          <h2>1. Paste Plain Text, Open UTF-8 TXT, PDF, or DOCX</h2>
           <span id="limits-hint" class="muted">Local ephemeral session — nothing is uploaded or saved to browser storage.</span>
         </div>
         <label for="paste-input" class="sr-only">Paste document text</label>
@@ -115,6 +116,7 @@
           <button id="btn-confirm-review" type="button" disabled>Confirm Review</button>
           <button id="btn-export-txt" type="button" class="primary" disabled>Export Sanitized TXT…</button>
           <button id="btn-export-pdf" type="button" class="primary" disabled>Export Sanitized PDF…</button>
+          <button id="btn-export-docx" type="button" class="primary" disabled>Export Sanitized DOCX…</button>
         </div>
         <div id="export-receipt-box" class="receipt-box" hidden></div>
       </section>
