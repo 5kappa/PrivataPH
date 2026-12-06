@@ -1,41 +1,44 @@
 # PrivataPH Implementation Plan
 
 - **Updated:** 2026-12-06
-- **Status:** Documentation baseline prepared; implementation not started.
+- **Status:** Phase 0 complete (provisional candidate environment resolved on Windows 11 x64); application implementation not started.
 
 ## Start here next time
 
-The project contains requirements and design documents, historical material, and
-local generated research artifacts. There is no application source, dependency
-manifest/lock, test suite, or verified setup command.
-Do not run a README command that assumes those files already exist.
+Phase 0 (reproducible candidate environment) is complete with a provisional lock
+on Windows 11 x64. There is still no application source, test suite, or runnable
+demonstration. Do not claim UI, WebView2, PDF, or DOCX compatibility from Phase 0
+resolution alone.
 
-### Next task: establish a reproducible candidate environment
+### Next task: Phase 1 — Desktop UI feasibility
 
-**Question:** Can the inherited runtime/toolchain and package candidates be
-obtained and resolved for Windows 11 x64 without changing the accepted design?
+**Question:** Does a minimal direct-HTML `pywebview` window (`gui='edgechromium'`,
+`http_server=False`, `private_mode=True`) launch cleanly with the installed
+Evergreen WebView2 runtime on Windows 11 x64, render a representative synthetic
+graph/trace with bundled Cytoscape.js, handle an allowlisted Python bridge call,
+and clean up its operation-owned temporary profile?
 
-**Prerequisites:** Read the [README](../README.md), [PRD](PRD.md), and
-[architecture runtime candidates](ARCHITECTURE.md#3-runtime-and-dependency-versions).
-Use Windows 11 x64 for supported-platform evidence. Another development machine
-cannot establish that platform claim. No document fixtures should contain real PII.
+**Prerequisites:** Read [ARCHITECTURE.md](ARCHITECTURE.md#2-desktop-and-educational-interface)
+and sync the provisional environment from the repository root (`uv sync --locked`).
 
-**Work:**
+### Phase 0 verification record (2026-12-06)
 
-1. Verify candidate Python/tool availability and current publisher support before
-   installation. Record exact versions; inherited links/pins are not validation.
-2. Create a minimal Python project declaration and resolve a candidate environment
-   with uv. Keep test/build tools separate from runtime dependencies.
-3. If a candidate is unavailable or incompatible, record the smallest supported
-   replacement and its reason. Do not build a custom interpreter or redesign the app.
-4. Record the environment, resolution outcome, and exact repeatable commands.
-   Treat any generated lock as provisional until the compatibility gate passes.
-
-**Done when:** A fresh environment can reproduce the resolution using the recorded
-inputs, or an explicit blocker and its evidence identify the next decision.
-No source-format support, demonstration readiness, or package compatibility is
-claimed merely because dependency resolution succeeds. Keep this first task small;
-the next task is the small desktop UI feasibility check below.
+- **Platform:** Windows 11 Home 64-bit (`Version 10.0.26300`, `AMD64`).
+- **Toolchain & Python:**
+  - `uv`: `0.13.9 (6b2d39dcc 2026-11-17 x86_64-pc-windows-msvc)` (invoked via `uvx --from uv==0.13.9 uv` during verification because an existing global `uv 0.12.15` / `uvx.exe` binary was locked in use by unrelated running processes).
+  - `Python`: `CPython 3.13.18` (`3.13.18 (main, Nov 11 2026, 00:19:14) [MSC v.1944 64 bit (AMD64)]`, `('64bit', 'WindowsPE')`, `AMD64`, `Py_GIL_DISABLED=0`), installed via `uv` managed build `cpython-3.13.18-windows-x86_64-none`.
+  - **Support status note:** Python `3.13` (PEP 719) is in `security` status (EOL `2029-10`); `3.13.18` is source-only on `python.org`, so Windows x64 binaries are obtained via `uv`'s managed Python distribution as specified in [ARCHITECTURE.md](ARCHITECTURE.md#3-runtime-and-dependency-versions).
+- **Declared dependencies (`pyproject.toml`, `.python-version`):**
+  - Runtime (`[project].dependencies`): `pywebview==6.2.1`, `pdfplumber==0.11.11`, `pypdf==7.1.1`, `docx2python==3.7.2`, `lxml==6.1.3`, `reportlab==5.1.0`, `PyYAML==6.0.4`.
+  - Dev/test (`[dependency-groups].dev`): `pytest==9.2.0`, `hypothesis==6.170.17`.
+- **Resolved provisional lock (`uv.lock`, 29 locked entries, 28 packages installed in Windows x64 `.venv`):**
+  - `bottle==0.13.5`, `cffi==2.1.1`, `charset-normalizer==3.5.3`, `clr-loader==0.3.1`, `colorama==0.4.6`, `cryptography==51.0.1`, `docx2python==3.7.2`, `hypothesis==6.170.17`, `iniconfig==2.3.1`, `lxml==6.1.3`, `packaging==26.4`, `paragraphs==1.1.0`, `pdfminer-six==20260107`, `pdfplumber==0.11.11`, `pillow==13.0.0`, `pluggy==1.7.0`, `proxy-tools==0.1.0`, `pycparser==3.12`, `pygments==2.21.0`, `pypdf==7.1.1`, `pypdfium2==5.15.2`, `pytest==9.2.0`, `pythonnet==3.2.1`, `pywebview==6.2.1`, `pyyaml==6.0.4`, `reportlab==5.1.0`, `sortedcontainers==2.4.0`, `typing-extensions==4.16.0`.
+- **Repeatable commands & checks verified:**
+  - `uv python install cpython-3.13.18-windows-x86_64-none` -> installed cleanly.
+  - `uv lock` and `uv sync --locked` -> resolved and installed 28 packages into `.venv`.
+  - Non-UI import smoke check (`webview`, `pdfplumber`, `pypdf`, `docx2python`, `lxml`, `lxml.etree`, `reportlab`, `yaml`, `pytest`, `hypothesis`) and `pytest --version` (`pytest 9.2.0`) -> all succeeded on Windows 11 x64.
+  - Fresh-environment reproduction in an isolated temporary directory with only `pyproject.toml`, `.python-version`, and `uv.lock`: `uv lock --check` exited `0`, `uv sync --locked` produced an exact 28-package match with unchanged `uv.lock` hash on `Python 3.13.18`, and `uv sync --locked --no-dev` installed only the 20 runtime/transitive packages (omitting `pytest`, `hypothesis`, and dev-only transitives).
+- **Provisional caveat:** `uv.lock` remains **provisional** until Phase 1 and Phase 2 compatibility checks pass. No WebView2 UI behavior, PDF/DOCX extraction accuracy, or font rendering is claimed yet.
 
 ## Ordered implementation phases
 
@@ -46,7 +49,7 @@ bundle or completion of every display feature before formal-core development.
 
 | Phase | Deliverable | Completion evidence |
 | --- | --- | --- |
-| 0. Environment preparation | Minimal project declaration, candidate resolution, version record. | The next-task criteria above; all unvalidated compatibility claims stay explicit. |
+| 0. Environment preparation | Minimal project declaration, candidate resolution, version record. | **Done (2026-12-06, provisional):** `pyproject.toml`, `.python-version`, and provisional `uv.lock` verified on Windows 11 x64 (`uv 0.13.9`, `CPython 3.13.18`); fresh `--locked` and `--locked --no-dev` syncs and basic imports passed. `uv.lock` remains provisional until Phase 2 passes; no UI or format compatibility is claimed yet. |
 | 1. Desktop UI feasibility | Minimal direct-HTML pywebview window using installed Evergreen WebView2, one representative synthetic graph/trace, and one allowlisted Python bridge call. | Launch from the documented Python environment on the prepared Windows 11 x64 machine; check graph readability, bridge behavior, and temporary-profile cleanup. No packaging or full interface is required. Synthetic data demonstrates UI feasibility, not an implemented formal core. |
 | 2. Adapter/dependency feasibility | Compact PDF/DOCX extraction checks against independently specified synthetic expectations. | Resolve incompatibilities, record import/UI/fixture compatibility outcomes, and promote the passing environment to a committed lock. Do not expand format scope. |
 | 3. First vertical milestone | Catalog, full automata compiler, scanner, resolver, review, bounded educational views, paste/TXT input, TXT export. | Exact tagged equivalence, reference-controller checks, catalog cases, review/export gates, and a complete TXT workflow. |

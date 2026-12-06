@@ -5,19 +5,33 @@ selected Philippine identifier formats. Its educational core constructs and
 explains regular-expression syntax trees, tagged finite automata, and deterministic
 redaction rather than delegating recognition to a platform regex engine.
 
-**Status:** Pre-implementation documentation baseline. There is no application,
-dependency manifest/lock, test suite, or runnable demonstration yet. Setup,
-candidate versions, document extraction, and UI behavior still require validation.
+**Status:** Phase 0 candidate environment declaration (`pyproject.toml`, `.python-version`) and provisional `uv.lock` are resolved and verified on Windows 11 x64 (`uv 0.13.9`, managed `CPython 3.13.18 x64`). There is still no application source, test suite, runnable demonstration, or validated UI/document-format compatibility.
 
 ## Begin development
 
 Start with [the next implementation task](docs/IMPLEMENTATION_PLAN.md#start-here-next-time):
-establish a reproducible candidate environment, then check the desktop UI and
-document-library feasibility before building the first paste/TXT milestone.
+Phase 0 (provisional candidate environment) is complete; next is the desktop UI
+feasibility check (Phase 1) followed by document-library feasibility (Phase 2)
+before building the first paste/TXT milestone.
 The delivery target is a working app on a prepared demonstration machine;
 portable packaging and installation-free deployment are optional future work.
-The selected target is Windows 11 x64. There are no verified install, run, test,
-or build commands yet; add them when a working setup exists.
+The selected target is Windows 11 x64. There are no verified application run,
+test, or build commands yet; add them when a working setup exists.
+
+### Candidate development environment (Phase 0, provisional)
+
+- **Target platform verified:** Windows 11 x64 (`AMD64`)
+- **Tooling and runtime:** `uv 0.13.9` and uv-managed standard (non-freethreaded) `CPython 3.13.18 x64`
+  - Note: Python `3.13` (PEP 719) is in security-fix status (end-of-life `2029-10`), and `3.13.18` is published as source-only on `python.org`, so Windows x64 binaries are obtained through `uv`'s managed Python distribution.
+- **Reproducible setup commands (Windows PowerShell):**
+  ```powershell
+  uv python install cpython-3.13.18-windows-x86_64-none
+  uv lock --check
+  uv sync --locked
+  ```
+  - Runtime-only sync (excluding dev/test dependencies): `uv sync --locked --no-dev`
+  - If an older global `uv` installation cannot be updated in place (e.g., locked by running `uv`/`uvx` processes), run `uvx --from uv==0.13.9 uv <command>` with the same arguments.
+- **Provisional status:** `uv.lock` is **provisional** until Phase 1 (desktop UI feasibility) and Phase 2 (PDF/DOCX adapter feasibility) pass. Dependency resolution and import checks do not establish WebView2, PDF, DOCX, or demonstration compatibility. No application run, test, or build commands exist yet.
 
 ## Documentation and reading order
 

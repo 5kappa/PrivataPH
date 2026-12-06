@@ -56,9 +56,9 @@ Cytoscape renders graph data produced by Python. It does not construct the acade
 
 ## 3. Runtime and dependency versions
 
-Use the selected `pyproject.toml` / `uv.lock` approach. The repository currently has neither file; they will be created with the implementation, not simulated by this decision document. Select **uv 0.13.9** as the initial development/build tool and **CPython 3.13.18 x64** as the initial runtime candidate. Obtain a Windows build through uv's managed Python distribution and verify availability before creating the environment. Check availability and support against the official [release index](https://www.python.org/downloads/source/) and [version-status page](https://devguide.python.org/versions/) before use. This documentation cleanup did not reverify the inherited version claims.
+Use the selected `pyproject.toml` / `uv.lock` approach. Phase 0 created minimal `pyproject.toml`, `.python-version`, and a **provisional** `uv.lock` verified on Windows 11 x64 using **uv 0.13.9** and uv-managed **CPython 3.13.18 x64** (standard non-freethreaded build). Python `3.13` (PEP 719) is in `security` status (end-of-life `2029-10`), and `3.13.18` is source-only on the official [release index](https://www.python.org/downloads/source/), so Windows x64 binaries are obtained through uv's managed Python distribution. See the [version-status page](https://devguide.python.org/versions/) and [Phase 0 verification record](IMPLEMENTATION_PLAN.md#phase-0-verification-record-2026-12-06) for exact resolved versions.
 
-The following are inherited candidate pins from the 2026-11-22 selections, retained for traceability. Availability, publisher claims, and compatibility have not been reverified during this cleanup. Do not treat them as an installation instruction or a tested lock; validate them in the first implementation task.
+The following are the Phase 0 candidate pins retained from the 2026-11-22 selections. Phase 0 verified PyPI availability, Windows 11 x64 resolution, fresh-environment reproducibility, and basic module imports; UI/WebView2 feasibility, PDF/DOCX extraction compatibility, and demonstration validation remain pending (Phases 1–2), so `uv.lock` remains provisional until those checks pass.
 
 | Package or asset | Candidate pin | Role / source |
 | --- | --- | --- |

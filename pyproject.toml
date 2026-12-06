@@ -1,0 +1,26 @@
+[project]
+name = "privataph"
+version = "0.0.0"
+description = "Academic, local-first desktop document-redaction application for selected Philippine identifier formats."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "pywebview==6.2.1",
+    "pdfplumber==0.11.11",
+    "pypdf==7.1.1",
+    "docx2python==3.7.2",
+    "lxml==6.1.3",
+    "reportlab==5.1.0",
+    "PyYAML==6.0.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "hypothesis==6.170.17",
+]
+
+[tool.uv]
+package = false
+required-version = ">=0.13.9"
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
