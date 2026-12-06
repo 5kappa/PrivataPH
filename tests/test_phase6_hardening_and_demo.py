@@ -35,13 +35,11 @@ from privataph.documents import (
     DocumentImportError,
     RelationshipKind,
     UnitKind,
-    import_docx_bytes,
-    import_docx_file,
     import_paste_text,
-    import_pdf_bytes,
-    import_pdf_file,
     import_txt_bytes,
 )
+from privataph.documents.docx_adapter import import_docx_bytes, import_docx_file
+from privataph.documents.pdf_adapter import import_pdf_bytes, import_pdf_file
 from privataph.exporters import ExportStatus, strip_unicode_whitespace
 from privataph.ui import build_direct_html
 

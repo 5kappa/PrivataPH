@@ -33,11 +33,11 @@ from privataph.documents import (
     DocumentImportError,
     NormalizedDocument,
     UnitKind,
-    import_docx_file,
     import_paste_text,
-    import_pdf_file,
     import_txt_file,
 )
+from privataph.documents.docx_adapter import import_docx_file
+from privataph.documents.pdf_adapter import import_pdf_file
 from privataph.engine import (
     AnalysisResult,
     EngineCancelledError,

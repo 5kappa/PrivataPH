@@ -63,6 +63,25 @@ line handling, PDF whitespace-only comparison, markup escaping, source-path
 rejection, existing destinations, and late generation results. Keep the core
 testable without importing document libraries or launching a window.
 
+`tests/test_engine_import_boundary.py` enforces this in a fresh isolated Python
+process with a meta-path finder that rejects PDF/DOCX parser, PDF generation, and
+UI library imports (`pdfplumber`, `pdfminer`, `pypdf`, `docx2python`, `lxml`,
+`reportlab`, `webview`). It imports the engine and shared records, compiles the
+catalog, and checks synthetic recognition, overlapping classification, masking,
+and sanitized rescan. It also asserts that no blocked imports were attempted and
+neither concrete adapter was loaded. The test failed at `docx2python` before the
+package import separation. This simulates unavailable libraries in the installed
+environment; no dependencies are uninstalled or changed.
+
+On 2026-12-06, the same import blocker was applied to all five `test_phase3a_*.py`
+files plus `test_phase3b_controller_differential.py` and
+`test_phase3b_resolver_and_context.py`: `165 passed` in 1.58 s, with no blocked
+imports attempted or loaded. Environment: existing Windows CPython 3.13.18,
+pytest 9.2.0, uv 0.13.13, and unchanged `pyproject.toml` / `uv.lock`.
+The full installed suite then passes via `.\.venv\Scripts\python.exe -m pytest -q`
+(`222 passed`, 29.68 s), including PDF/DOCX integration and the live desktop
+self-test. Hardware capacity benchmarks were not rerun.
+
 ## Adapter and export evidence
 
 Export-worker regressions (`tests/test_export_worker.py`) pause actual TXT/PDF/DOCX
