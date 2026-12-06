@@ -17,11 +17,11 @@ owned preview PDF, recovery file, log, or browser state after handled cleanup.
 | ID | Acceptance check | Evidence now | Still needed |
 | --- | --- | --- | --- |
 | C1 | Original bytes stay unchanged; all conversion writes belong to the operation. | Source hashes remained unchanged in recorded probes. | Preserve this assertion in future integration tests. |
-| C2 | Owned DOCX/PDF/image/lock files are removed after success, failure, and handled closure. | Recorded work directories were cleared. Synthetic review copies are intentionally retained for review. | Verify automatic end-to-end cleanup rather than claiming manual probe cleanup proves the product lifecycle. |
-| C3 | Normal completion and controlled input failure close the conversion-owned Word instance; a timeout ends only the verified owned process. | Corrected reflection-based Quit succeeds; missing-input and injected-stall probes recorded. | Retain PID/creation-time checks; explicitly verify existing user Word sessions remain unaffected. Never use process-name-wide termination. |
-| C4 | Known conversion options are restored where the instance can exit normally; no blanket changes to the user's Word or Windows settings. | Prior macro automation-security value was checked on the successful cleanup path. | Check the prior link-update value too; distinguish handled restoration from forced-termination limits. |
-| C5 | Preview-generated recent destinations have a supported, exact-path cleanup method. | One Word destination was removed with the Windows single-item API and its exact stored-path occurrence disappeared. | Verify coverage for every owned DOCX/PDF destination and generic folder references. Preserve unrelated and pinned history. |
-| C6 | No retained raw preview/source content is found in the inspected, relevant Word recovery/cache locations after handled exit. | The two inspected history files contained operation paths but none of the selected synthetic text markers. | Record relevant recovery locations and inspect a bounded before/after experiment. Negative marker searches are limited evidence, not proof about every cache. |
+| C2 | Owned DOCX/PDF/image/lock files are removed after success, failure, and handled closure. | **Feasibility checked:** supervisor automatically emptied all three owned work directories after normal completion, controlled failure with real artifacts, and timeout with an open document/PDF. | Repeat in the integrated application on replacement/closure/shutdown; this proof does not implement that lifecycle. Synthetic fixture/evidence copies remain intentionally retained outside work directories. |
+| C3 | Normal completion and controlled input failure close the conversion-owned Word instance; a timeout ends only the verified owned process. | **Feasibility checked:** all three paths preserved a separate synthetic Word session's unsaved text hash, bold formatting, document count, Saved flag and tested options; converter PID differed and exited/was ended by exact PID plus creation time. | Retain these ownership checks and test the integrated lifecycle. No real user document was opened or modified for verification. |
+| C4 | Known conversion options are restored where the instance can exit normally; no blanket changes to the user's Word or Windows settings. | **Handled-exit check passed:** macro-security and link-update settings were both restored after normal completion and controlled failure. | The deliberate timeout restores options before stalling. It does not prove restoration after an arbitrary forced termination while options differ. Preserve this limitation. |
+| C5 | Preview-generated recent destinations have a supported, exact-path cleanup method. | **Partial:** all readable experiment-owned Word/Explorer recent/frequent destinations were absent after targeted cleanup, including the sentinel document/folder. Readable unrelated-entry digests remained unchanged. | 24 Word entries per list were unreadable; pinned coverage is unverified. Raw path bytes remain in shared storage despite successful live-entry removal. Resolve coverage/D1 without deleting shared history. |
+| C6 | No retained raw preview/source content is found in the inspected, relevant Word recovery/cache locations after handled exit. | **Bounded inspection completed:** before/after checks covered configured Word AutoRecover, Office UnsavedFiles, OfficeFileCache, and top-level Temp. Final run: one changed file scanned, zero marker hits, no skipped changed files. | Runs were shorter than the observed ten-minute AutoRecover interval. Opaque recovery formats and other caches are not proved clean; no exhaustive/forensic claim. See evidence and remaining limits below. |
 | C7 | Conversion works with networking disconnected. | Deferred by user. | Run the corrected desktop launcher later and inspect its evidence. |
 | C8 | Diagnostics expose safe metadata only; review outputs are clearly original-content previews. | Probe evidence uses synthetic inputs, hashes, versions, counts, phases, and timings. | Maintain safe errors; separate preview resources from sanitized exporters. |
 
@@ -96,3 +96,51 @@ limits recorded in the plan. This does not accept Gate 1 or complete the feature
 Gate 3 remains blocked until both proofs and the implementation scope are
 reviewed and accepted. The user's branch/push request authorizes publishing the
 scoped experiment artifacts; unrelated work stays outside that commit.
+
+## Non-offline Gate 1 checks — 2026-12-06
+
+- [x] C2 feasibility: automatic removal of owned work artifacts on all three tested paths.
+- [x] C3 feasibility: a separate unsaved synthetic Word session survives all three paths unchanged.
+- [x] C4 handled exits: verify restoration of both tested options.
+- [x] Perform a bounded C6 before/after inspection of relevant recovery/cache locations.
+- [ ] C5 full acceptance: resolve unreadable/pinned coverage and residual path metadata.
+- [ ] C6 full acceptance: resolve the remaining recovery/timing/opaque-format limits.
+- [ ] C7: disconnected-network evidence remains deferred.
+- [ ] D1: residual-metadata boundary remains undecided.
+
+These checkmarks are experiment results, not completed application integration.
+Detailed safe evidence and reproducible local helpers are in
+`local-data/docx-cleanup-20261206/`; the strengthened successful run is
+`run-fdic4y8a/evidence.json`. Sources and synthetic evidence are intentionally
+retained; its operation-owned `normal/work`, `invalid/work`, and `timeout/work`
+directories are empty.
+
+The normal run removed three artifacts (DOCX/PDF/PNG), the controlled failure
+removed two real artifacts (DOCX/PDF), and the timeout removed three artifacts
+(DOCX/PDF/Word lock file). Helper durations were 4.739s, 3.457s and 12.043s.
+The controlled failure occurs after artifacts exist, then opening a missing
+synthetic input fails as expected. The timeout occurs with a real document open,
+an unsaved edit and a generated PDF; its owned Word process is forcibly ended.
+Both source hashes and the sentinel's original saved bytes remain unchanged.
+The sentinel was closed without saving after all checks.
+
+The final recovery snapshot enumerated 8 configured AutoRecover files, zero
+Office UnsavedFiles, 3,238 OfficeFileCache files and 343 top-level Temp files.
+Only changed/new files were searched, including bounded ZIP member decoding;
+the source XML was independently checked to contain the unique synthetic marker.
+One changed Temp file was read and contained no marker; no changed files were
+skipped in this final run. An earlier run skipped two changed Temp files and is
+retained as limited evidence rather than overwritten. None of this triggers or
+proves cleanup after Word's ten-minute AutoRecover timer, and arbitrary opaque
+binary compression may conceal text. User settings were not changed to shorten
+that timer.
+
+For C5, the live-list check and exact-item cleanup are distinct from searching raw
+shared-file bytes. The [Windows GetList API](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iapplicationdocumentlists-getlist)
+provides recent/frequent destinations; [single-item removal](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iapplicationdestinations-removedestination)
+does not erase user-pinned items. Both APIs were used only against synthetic
+owned destinations; no shared history file or unrelated destination was deleted.
+Readable unrelated-list digests stayed identical before/after final cleanup.
+Word had 24 unreadable entries in each inspected list, so this is not complete
+coverage of every stored object. Do not interpret remaining path bytes as proof
+of retained raw document contents, nor zero live matches as forensic erasure.

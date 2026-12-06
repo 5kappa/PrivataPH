@@ -491,3 +491,29 @@ is included for comparison; review PDFs and detailed local evidence remain
 ignored under `local-data/docx-gate2-20261206/run-14l3l4ux/`. The final rendered
 contact sheet was inspected too. This is agent verification, not user acceptance
 of Gate 2 or of the open Gate 1 privacy boundary.
+
+## Gate 1 non-offline follow-up — 2026-12-06
+
+At the user's request, [acceptance checks C2–C6](DOCX_PREVIEW_ACCEPTANCE.tmp.md#non-offline-gate-1-checks--2026-12-06)
+were exercised independently of offline conversion. C2 automatic work-file
+cleanup, C3 separate unsaved Word-session protection, and C4 restoration on
+handled exits passed the bounded synthetic normal/failure/timeout tests.
+The controlled-failure test had real DOCX/PDF artifacts to remove; the timeout
+had an open document, unsaved edit and generated PDF. No application code was
+changed, and the integrated lifecycle remains Gate 3 work.
+
+C5 improved from a single-path probe to live Word/Explorer recent/frequent-list
+verification. All readable destinations inside the final experiment root were
+absent after exact-target cleanup, and readable unrelated entries retained their
+digests. Raw path bytes remained; 24 Word entries were unreadable, and pinned
+coverage is not established. C5/D1 therefore remain open.
+
+C6's bounded before/after inspection was completed with no marker hits and no
+skipped changed files in the final run. The runs were shorter than the observed
+ten-minute AutoRecover interval, and opaque recovery formats remain a limit.
+Full C6 acceptance remains open. C7 offline conversion is unchanged/deferred.
+
+Evidence is retained locally at
+`local-data/docx-cleanup-20261206/run-fdic4y8a/evidence.json`, including ownership,
+source hashes and helper hashes. Shared Windows/Office history was preserved.
+The synthetic probes do not settle D1 or authorize application integration.
