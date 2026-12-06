@@ -1,25 +1,51 @@
 # PrivataPH Implementation Plan
 
 - **Updated:** 2026-12-06
-- **Status:** Phase 0 complete (provisional candidate environment resolved on Windows 11 x64); application implementation not started.
+- **Status:** Phases 0, 1, and 2 complete on Windows 11 x64 (`uv.lock` promoted from provisional to passing for Phases 0–2); formal core and application implementation starts at Phase 3.
 
 ## Start here next time
 
-Phase 0 (reproducible candidate environment) is complete with a provisional lock
-on Windows 11 x64. There is still no application source, test suite, or runnable
-demonstration. Do not claim UI, WebView2, PDF, or DOCX compatibility from Phase 0
-resolution alone.
+Phases 0, 1 (desktop UI feasibility), and 2 (adapter/dependency feasibility) have
+passed on Windows 11 x64, and `uv.lock` is promoted from provisional to a
+verified dependency lock for the tested feasibility profile. There is still no
+formal automata core, catalog parser, production adapter/exporter, or full UI.
 
-### Next task: Phase 1 — Desktop UI feasibility
+### Next task: Phase 3 — First vertical milestone
 
-**Question:** Does a minimal direct-HTML `pywebview` window (`gui='edgechromium'`,
-`http_server=False`, `private_mode=True`) launch cleanly with the installed
-Evergreen WebView2 runtime on Windows 11 x64, render a representative synthetic
-graph/trace with bundled Cytoscape.js, handle an allowlisted Python bridge call,
-and clean up its operation-owned temporary profile?
+**Question:** Can the versioned YAML catalog, restricted expression parser,
+Thompson ε-NFA, subset construction, dead-state completion, tagged minimization,
+bounded whole-input transducer, classification resolver, review/acknowledgement
+gates, bounded educational views, paste/TXT ingestion, and TXT export run end to
+end with exact tagged equivalence and reference-controller checks?
 
-**Prerequisites:** Read [ARCHITECTURE.md](ARCHITECTURE.md#2-desktop-and-educational-interface)
-and sync the provisional environment from the repository root (`uv sync --locked`).
+**Prerequisites:** Read [PATTERN_CATALOG.md](PATTERN_CATALOG.md),
+[ARCHITECTURE.md](ARCHITECTURE.md#5-catalog-and-data-contracts), and
+[TESTING.md](TESTING.md), and sync the locked environment from the repository
+root (`uv sync --locked`, or `uvx --from uv==0.13.9 uv sync --locked` if an older
+global `uv` is active).
+
+### Phases 1 and 2 verification record (2026-12-06)
+
+- **Installed Evergreen WebView2 runtime:** `Microsoft Edge WebView2 Runtime` version `158.0.4370.61` (`HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`).
+- **Vendored local assets (`assets/vendor/`):**
+  - `Cytoscape.js 3.35.0` (`assets/vendor/cytoscape/cytoscape.min.js`, `442,752` bytes, `MIT` license in `assets/vendor/cytoscape/LICENSE`).
+  - `Noto Sans 2.015` static hinted TTFs (`NotoSans-Regular.ttf` `621,572` bytes; `NotoSans-Bold.ttf` `631,484` bytes; `SIL OFL 1.1` in `assets/vendor/noto-sans/OFL.txt`).
+- **Phase 1 UI bridge & cleanup (`spikes/phase1_ui_feasibility.py --self-test`, `tests/test_phase1_ui_feasibility.py`):**
+  - Direct-HTML `pywebview==6.2.1` launch (`gui='edgechromium'`, `http_server=False`, `private_mode=True`) verified `webview.http.global_server is None`.
+  - Allowlisted `FeasibilityBridge` exposed only `get_synthetic_demo` (`api_keys == ["get_synthetic_demo"]`).
+  - Bundled Cytoscape `3.35.0` rendered `7` states and `7` edges (`bbox: 266x345`) with `external_asset_count == 0`, `storage_status == "opaque_origin_blocked"`, and verified trace step transitions (`0 -> 1 -> 0`).
+  - Operation-owned temporary WebView2 profile (`privataph-wv2-*` via `storage_path`) was populated during execution and removed on exit (`cleaned_by_pywebview == True`, `profile_dir_exists_after_exit == False`).
+  - **Implementation finding:** Calling `window.evaluate_js(...)` synchronously inside `winforms` `window.events.closing` deadlocks the WinForms UI message loop; DOM state clearing on window close is therefore triggered from JS `pagehide`/`beforeunload` handlers while `window.events.closing` resets Python-side state.
+- **Phase 2 synthetic probes (`spikes/generate_phase2_probes.py`, `tests/test_phase2_adapter_feasibility.py`, `tests/fixtures/phase2_probes/expectations.json`):**
+  - **TXT:** Strict UTF-8 decoding with optional BOM stripping, CRLF/CR to LF normalization, preserved trailing empty logical line, exact non-BMP (`📄`) code-point span `[49, 60)` vs UTF-16 span `[50, 61)`, and `UnicodeDecodeError` on invalid UTF-8 bytes.
+  - **PDF (`pdfplumber==0.11.11`, `pypdf==7.1.1`):** Ordinary 2-page A4 probe extracted expected text on both pages with `x_tolerance=3, y_tolerance=3` and multi-line `top` coordinate records; rejected probes verified encryption (`is_encrypted == True`), page/character rotation (`/Rotate == 90`, `upright == False`), image-only (`0` chars, `>= 1` image), and `/AcroForm` field detection.
+  - **DOCX (`docx2python==3.7.2`, `lxml==6.1.3`):** Ordinary probe concatenated formatting-split `<w:r>` runs into `"TIN: 000-111-222"`, preserved `"Applicant: Niño Santos"`, and extracted the 2x2 table as separate label/value cells; narrow entity-safe `lxml` XML inspection detected non-empty headers, footnotes, and nested tables (`<w:tc>//<w:tbl>`) on `unsupported_structures.docx`.
+  - **Implementation findings:** `docx2python 3.7.2` raises `KeyError: 'r'` if `word/document.xml` omits `xmlns:r` on `<w:document>`, and flattens nested tables as separate top-level blocks while injecting `----footnoteN----` markers—confirming the need for `lxml` coverage checks and adapter error translation in Phase 5.
+  - **Sanitized PDF (`reportlab==5.1.0` + static `Noto Sans 2.015`):** `TTFont` registration and `face.charWidths` glyph-coverage pre-check passed for Latin/accented text and flagged unsupported glyphs (`漢`, `📄`); multi-page A4 (20 mm margins, 11 pt/15 pt) output with XML-escaped markup, ligature-sensitive words, and a Platypus table reopened in `pypdf` with exact Unicode-whitespace-stripped code-point equality and zero leaked placeholder identifiers.
+- **Suite & lock promotion:**
+  - `.\.venv\Scripts\pytest.exe -v`: `10 passed in 2.71s`.
+  - `uvx --from uv==0.13.9 uv lock --check` and `uvx --from uv==0.13.9 uv sync --locked`: exited `0` (29 locked entries, 28 packages checked; `uv.lock` SHA-256 `3C4EDDF81D20CF796FC71906DED0C734D9BB9B2D5A98AD9B8DC7623F17366688`).
+- **Still unverified (pending Phases 3–6):** Full UI tabs/review screens, formal catalog YAML parser and automata compiler/scanner/resolver, production PDF/DOCX adapters and exporters, fixture-backed PDF visual-wrap numeric thresholds, measured admission/memory limits, and offline end-to-end demonstration rehearsal.
 
 ### Phase 0 verification record (2026-12-06)
 
@@ -49,9 +75,9 @@ bundle or completion of every display feature before formal-core development.
 
 | Phase | Deliverable | Completion evidence |
 | --- | --- | --- |
-| 0. Environment preparation | Minimal project declaration, candidate resolution, version record. | **Done (2026-12-06, provisional):** `pyproject.toml`, `.python-version`, and provisional `uv.lock` verified on Windows 11 x64 (`uv 0.13.9`, `CPython 3.13.18`); fresh `--locked` and `--locked --no-dev` syncs and basic imports passed. `uv.lock` remains provisional until Phase 2 passes; no UI or format compatibility is claimed yet. |
-| 1. Desktop UI feasibility | Minimal direct-HTML pywebview window using installed Evergreen WebView2, one representative synthetic graph/trace, and one allowlisted Python bridge call. | Launch from the documented Python environment on the prepared Windows 11 x64 machine; check graph readability, bridge behavior, and temporary-profile cleanup. No packaging or full interface is required. Synthetic data demonstrates UI feasibility, not an implemented formal core. |
-| 2. Adapter/dependency feasibility | Compact PDF/DOCX extraction checks against independently specified synthetic expectations. | Resolve incompatibilities, record import/UI/fixture compatibility outcomes, and promote the passing environment to a committed lock. Do not expand format scope. |
+| 0. Environment preparation | Minimal project declaration, candidate resolution, version record. | **Done (2026-12-06):** `pyproject.toml`, `.python-version`, and `uv.lock` verified on Windows 11 x64 (`uv 0.13.9`, `CPython 3.13.18`); promoted from provisional after Phases 1–2 passed (`SHA-256: 3C4EDDF81D20CF796FC71906DED0C734D9BB9B2D5A98AD9B8DC7623F17366688`). |
+| 1. Desktop UI feasibility | Minimal direct-HTML pywebview window using installed Evergreen WebView2, one representative synthetic graph/trace, and one allowlisted Python bridge call. | **Done (2026-12-06):** Verified `pywebview 6.2.1` + Evergreen WebView2 `158.0.4370.61` (`http_server=False`, `private_mode=True`), vendored Cytoscape.js `3.35.0` (0 external assets), single bridge method `get_synthetic_demo`, trace playback, and temp-profile cleanup via `spikes/phase1_ui_feasibility.py --self-test` and `tests/test_phase1_ui_feasibility.py`. |
+| 2. Adapter/dependency feasibility | Compact PDF/DOCX extraction checks against independently specified synthetic expectations. | **Done (2026-12-06):** Verified synthetic TXT, PDF (`pdfplumber 0.11.11`, `pypdf 7.1.1`), DOCX (`docx2python 3.7.2`, `lxml 6.1.3`), and ReportLab `5.1.0` + Noto Sans `2.015` sanitized PDF round-trip via `tests/test_phase2_adapter_feasibility.py` (`10 passed`); no pin changes needed and `uv.lock` promoted. |
 | 3. First vertical milestone | Catalog, full automata compiler, scanner, resolver, review, bounded educational views, paste/TXT input, TXT export. | Exact tagged equivalence, reference-controller checks, catalog cases, review/export gates, and a complete TXT workflow. |
 | 4. PDF milestone | Ordinary justified-order PDF ingestion, anchors/warnings, regenerated PDF output. | Supported/rejected fixture profile, text comparison/rescan, readable output, and measured PDF admission/geometry rules. |
 | 5. DOCX milestone | Body paragraphs and ordinary non-nested tables, including adjacent label/value context. | Normalized-document contract and coverage fixtures, full review/export through the same core. |

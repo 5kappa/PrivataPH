@@ -5,22 +5,22 @@ selected Philippine identifier formats. Its educational core constructs and
 explains regular-expression syntax trees, tagged finite automata, and deterministic
 redaction rather than delegating recognition to a platform regex engine.
 
-**Status:** Phase 0 candidate environment declaration (`pyproject.toml`, `.python-version`) and provisional `uv.lock` are resolved and verified on Windows 11 x64 (`uv 0.13.9`, managed `CPython 3.13.18 x64`). There is still no application source, test suite, runnable demonstration, or validated UI/document-format compatibility.
+**Status:** Phases 0, 1, and 2 feasibility gates passed on Windows 11 x64 (`uv 0.13.9`, managed `CPython 3.13.18 x64`, Evergreen WebView2 `158.0.4370.61`). `uv.lock` is promoted from provisional to a verified dependency lock for the tested feasibility stack, and Cytoscape.js `3.35.0` and static Noto Sans `2.015` assets are vendored under [assets/vendor/](assets/vendor/ASSETS.md). Formal automata core, production adapters/exporters, and full desktop UI are not implemented yet.
 
 ## Begin development
 
 Start with [the next implementation task](docs/IMPLEMENTATION_PLAN.md#start-here-next-time):
-Phase 0 (provisional candidate environment) is complete; next is the desktop UI
-feasibility check (Phase 1) followed by document-library feasibility (Phase 2)
-before building the first paste/TXT milestone.
+Phases 1 (desktop UI feasibility) and 2 (PDF/DOCX/TXT/ReportLab adapter feasibility)
+have passed; the next milestone is Phase 3 (formal automata core, YAML catalog,
+review gates, and paste/TXT vertical slice).
 The delivery target is a working app on a prepared demonstration machine;
 portable packaging and installation-free deployment are optional future work.
-The selected target is Windows 11 x64. There are no verified application run,
-test, or build commands yet; add them when a working setup exists.
+The selected target is Windows 11 x64. No full application run or build commands
+exist yet; verified setup and feasibility commands are listed below.
 
-### Candidate development environment (Phase 0, provisional)
+### Tested development environment (Phases 0–2 verified)
 
-- **Target platform verified:** Windows 11 x64 (`AMD64`)
+- **Target platform verified:** Windows 11 x64 (`AMD64`), Evergreen WebView2 `158.0.4370.61`
 - **Tooling and runtime:** `uv 0.13.9` and uv-managed standard (non-freethreaded) `CPython 3.13.18 x64`
   - Note: Python `3.13` (PEP 719) is in security-fix status (end-of-life `2029-10`), and `3.13.18` is published as source-only on `python.org`, so Windows x64 binaries are obtained through `uv`'s managed Python distribution.
 - **Reproducible setup commands (Windows PowerShell):**
@@ -31,7 +31,12 @@ test, or build commands yet; add them when a working setup exists.
   ```
   - Runtime-only sync (excluding dev/test dependencies): `uv sync --locked --no-dev`
   - If an older global `uv` installation cannot be updated in place (e.g., locked by running `uv`/`uvx` processes), run `uvx --from uv==0.13.9 uv <command>` with the same arguments.
-- **Provisional status:** `uv.lock` is **provisional** until Phase 1 (desktop UI feasibility) and Phase 2 (PDF/DOCX adapter feasibility) pass. Dependency resolution and import checks do not establish WebView2, PDF, DOCX, or demonstration compatibility. No application run, test, or build commands exist yet.
+- **Verified feasibility checks (Windows PowerShell):**
+  ```powershell
+  .\.venv\Scripts\python.exe spikes/phase1_ui_feasibility.py --self-test
+  .\.venv\Scripts\pytest.exe -v
+  ```
+- **Current scope note:** Passing Phases 1–2 confirms WebView2/pywebview bridge launch and temp-profile cleanup plus synthetic TXT/PDF/DOCX/ReportLab library feasibility. No full application run/build command, formal-core suite, or demonstration rehearsal exists yet.
 
 ## Documentation and reading order
 

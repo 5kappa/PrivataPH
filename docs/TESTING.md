@@ -1,7 +1,7 @@
 # PrivataPH Testing Strategy
 
 - **Updated:** 2026-12-06
-- **Status:** Planned verification; no application, fixture suite, dependency lock, or runnable demonstration exists yet.
+- **Status:** Phase 1 and Phase 2 feasibility tests (`tests/test_phase1_ui_feasibility.py`, `tests/test_phase2_adapter_feasibility.py`) pass on Windows 11 x64; formal-core, production adapter/exporter, measurement, and demonstration suites remain pending for Phases 3–6.
 
 The [PRD](PRD.md) owns requirements, the [catalog](PATTERN_CATALOG.md) owns
 identifier policies, and the [architecture](ARCHITECTURE.md) owns contracts.

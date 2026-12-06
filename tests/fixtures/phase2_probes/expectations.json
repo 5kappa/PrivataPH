@@ -1,0 +1,95 @@
+{
+  "description": "Independently specified synthetic expectations for Phase 2 TXT, PDF, and DOCX feasibility probes (zero real PII).",
+  "txt": {
+    "sample_utf8_bom_crlf": {
+      "filename": "sample_utf8_bom_crlf.txt",
+      "expected_normalized_text": "SYNTHETIC EXAMPLE APPLICANT: Niño Santos\nLabel: 📄000-111-222\nEnd line\n",
+      "expected_logical_lines": [
+        "SYNTHETIC EXAMPLE APPLICANT: Niño Santos",
+        "Label: 📄000-111-222",
+        "End line",
+        ""
+      ],
+      "target_token": "000-111-222",
+      "expected_codepoint_span": [49, 60],
+      "expected_utf16_span": [50, 61]
+    },
+    "invalid_utf8": {
+      "filename": "invalid_utf8.txt",
+      "must_fail_utf8_decode": true
+    }
+  },
+  "pdf": {
+    "ordinary_single_col": {
+      "filename": "ordinary_single_col.pdf",
+      "expected_page_count": 2,
+      "is_encrypted": false,
+      "has_acroform": false,
+      "expected_rotations": [0, 0],
+      "page1_required_substrings": [
+        "SYNTHETIC PHASE 2 PDF PROBE",
+        "Applicant: José Dela Cruz — Niño",
+        "TIN: 000-111-222",
+        "This synthetic ordinary paragraph intentionally spans multiple visual"
+      ],
+      "page2_required_substrings": [
+        "SYNTHETIC PAGE TWO",
+        "Mobile No.: 09001112222"
+      ],
+      "min_wrapped_line_tops_page1": 5
+    },
+    "encrypted_probe": {
+      "filename": "encrypted_probe.pdf",
+      "is_encrypted": true
+    },
+    "rotated_probe": {
+      "filename": "rotated_probe.pdf",
+      "expected_page_rotation": 90
+    },
+    "image_only_probe": {
+      "filename": "image_only_probe.pdf",
+      "expected_page_count": 1,
+      "expected_extracted_text": "",
+      "min_images_page1": 1
+    },
+    "acroform_probe": {
+      "filename": "acroform_probe.pdf",
+      "has_acroform": true
+    }
+  },
+  "docx": {
+    "ordinary_body_and_table": {
+      "filename": "ordinary_body_and_table.docx",
+      "expected_body_paragraphs": [
+        "TIN: 000-111-222",
+        "Applicant: Niño Santos"
+      ],
+      "expected_tables": [
+        [
+          ["PhilHealth PIN", "00-111111111-2"],
+          ["Pag-IBIG MID", "0000-1111-2222"]
+        ]
+      ],
+      "expected_unsupported": {
+        "has_nonempty_header": false,
+        "has_nonempty_footer": false,
+        "has_nonempty_footnotes": false,
+        "has_nonempty_endnotes": false,
+        "has_nested_table": false
+      }
+    },
+    "unsupported_structures": {
+      "filename": "unsupported_structures.docx",
+      "expected_body_paragraphs": [
+        "SYNTHETIC BODY PARAGRAPH"
+      ],
+      "expected_unsupported": {
+        "has_nonempty_header": true,
+        "has_nonempty_footer": false,
+        "has_nonempty_footnotes": true,
+        "has_nonempty_endnotes": false,
+        "has_nested_table": true
+      }
+    }
+  }
+}
