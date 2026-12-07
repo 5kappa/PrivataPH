@@ -10,6 +10,50 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 
 
+def _check_text_navigation(window, service, wait):
+    # Repeated values in one unit and a distant unit must remain distinct targets.
+    sample = "Ref: \U0001f4c4000011112222 and 000011112222\n" + "Synthetic filler\n" * 160 + "Ref: 000011112222"
+    window.evaluate_js(f"window.__privataphSubmitForTest({json.dumps(sample)})")
+    wait("window.__PRIVATAPH_STATE__.reviewLoaded && window.__PRIVATAPH_STATE__.findingCount === 3")
+    generation = service._generation
+    before = service.get_review(generation)
+    window.evaluate_js("window.oldFindingButton = document.querySelectorAll('.show-in-text')[1]")
+    assert window.evaluate_js("document.getElementById('active-finding-status').textContent") == ""
+    assert window.evaluate_js("document.querySelectorAll('.jump-to-page').length === 0")
+    for index in (1, 2, 0):
+        window.evaluate_js(f"document.querySelectorAll('.show-in-text')[{index}].click()")
+        assert window.evaluate_js(f"""(function () {{
+          var marks = document.querySelectorAll('#highlighted-preview mark');
+          var mark = marks[{index}];
+          var preview = document.getElementById('highlighted-preview');
+          var rect = mark.getBoundingClientRect(), box = preview.getBoundingClientRect();
+          return document.activeElement === mark && mark.textContent === '000011112222' &&
+            document.querySelectorAll('mark.finding-active').length === 1 &&
+            document.querySelectorAll('tr.finding-active').length === 1 &&
+            document.querySelector('tr.finding-active code').textContent === mark.dataset.findingId &&
+            !document.querySelector('tr.finding-active .finding-active-label').hidden &&
+            rect.top >= box.top && rect.bottom <= box.bottom && rect.top >= 0 && rect.bottom <= innerHeight &&
+            getComputedStyle(mark).outlineStyle === 'solid' &&
+            document.getElementById('btn-export-txt').disabled &&
+            !document.getElementById('chk-review-confirmed').checked;
+        }})()""")
+    assert service.get_review(generation) == before
+    assert window.evaluate_js("document.querySelectorAll('.preview-line')[0].textContent.includes('📄000011112222 and 000011112222')")
+    window.evaluate_js("document.getElementById('chk-review-confirmed').click(); document.getElementById('btn-confirm-review').click()")
+    wait("!document.getElementById('btn-export-txt').disabled")
+    confirmed = service.get_review(generation)
+    window.evaluate_js("document.querySelectorAll('.show-in-text')[2].click()")
+    assert service.get_review(generation) == confirmed
+    assert window.evaluate_js("!document.getElementById('btn-export-txt').disabled && document.getElementById('chk-review-confirmed').checked")
+    window.evaluate_js("window.__privataphSubmitForTest('Mobile: 09001112222')")
+    wait(f"window.__PRIVATAPH_STATE__.reviewLoaded && window.__PRIVATAPH_STATE__.generation > {generation}")
+    window.evaluate_js("window.oldFindingButton.click(); delete window.oldFindingButton")
+    assert window.evaluate_js("document.querySelectorAll('.finding-active').length === 0 && document.getElementById('active-finding-status').textContent === ''")
+    window.evaluate_js("document.querySelector('.show-in-text').click(); document.getElementById('btn-close-doc').click()")
+    wait("!window.__PRIVATAPH_STATE__.reviewLoaded")
+    assert window.evaluate_js("document.querySelectorAll('.finding-active').length === 0 && document.getElementById('active-finding-status').textContent === ''")
+
+
 def _run_viewer_check(source):
     import io
     import os
@@ -48,7 +92,8 @@ def _run_viewer_check(source):
         conversion_started.set()
         assert conversion_release.wait(45)
         assert snapshot == source.read_bytes()
-        return DocxPreview(buffer.getvalue(), 2, (findings[0].finding_id,), tuple(f.finding_id for f in findings[1:]))
+        return DocxPreview(buffer.getvalue(), 2, (findings[0].finding_id,), tuple(f.finding_id for f in findings[1:]),
+                           finding_pages=((findings[0].finding_id, 1),))
 
     service_module.convert_docx_preview = convert
     if is_pdf:
@@ -105,9 +150,13 @@ def _run_viewer_check(source):
             assert conversion_started.wait(5)
             wait("document.getElementById('btn-docx-pages').disabled && !document.getElementById('docx-preview-spinner').hidden")
             assert window.evaluate_js("!document.getElementById('btn-docx-text').disabled && document.getElementById('btn-docx-pages').getAttribute('aria-busy') === 'true'")
+            assert window.evaluate_js("Array.from(document.querySelectorAll('.jump-to-page')).every(b => b.disabled && document.getElementById(b.getAttribute('aria-describedby')).textContent === 'Pages loading')")
             # Do not click Original pages: loading must start and persist automatically,
             # including when the user chooses Extracted text while conversion runs.
-            window.evaluate_js("document.getElementById('btn-docx-text').click()")
+            before_navigation = service.get_review(service._generation)
+            window.evaluate_js("document.querySelector('.show-in-text').click()")
+            assert window.evaluate_js("document.activeElement === document.querySelector('mark.finding-active') && !document.getElementById('highlighted-preview').hidden")
+            assert service.get_review(service._generation) == before_navigation
             assert window.evaluate_js("document.getElementById('btn-docx-pages').disabled && !document.getElementById('docx-preview-spinner').hidden")
             assert len(calls) == 1
             if os.environ.get("PRIVATAPH_PREVIEW_UI_REVIEW") == "1":
@@ -120,6 +169,10 @@ def _run_viewer_check(source):
             page_release.set()
             wait("!document.getElementById('btn-docx-pages').disabled && document.getElementById('docx-preview-spinner').hidden")
             assert window.evaluate_js("document.getElementById('docx-page-image').naturalWidth > 0 && !document.getElementById('highlighted-preview').hidden")
+            assert window.evaluate_js("document.activeElement === document.querySelector('mark.finding-active')")
+            window.evaluate_js("window.oldJumpButton = document.querySelector('.jump-to-page')")
+            if not is_pdf:
+                assert window.evaluate_js("!document.querySelector('.jump-to-page').disabled && document.querySelectorAll('.jump-to-page')[1].disabled && document.getElementById('jump-page-reason-f1').textContent === 'Page not mapped'")
             window.evaluate_js("document.getElementById('btn-docx-pages').click()")
             assert window.evaluate_js("!document.getElementById('docx-page-view').hidden && document.getElementById('docx-preview-spinner').hidden")
             assert window.evaluate_js("document.getElementById('docx-page-count').textContent") == "Page 1 of 2"
@@ -141,10 +194,25 @@ def _run_viewer_check(source):
                     window.evaluate_js("document.getElementById('docx-preview-tools').scrollIntoView({block:'start'})")
                     print(json.dumps({"review_size": [width, height]}), flush=True)
                     time.sleep(15)
-            window.evaluate_js("document.getElementById('btn-docx-next').click()")
+            jump_index = 7 if is_pdf else 0
+            page_started.clear()
+            page_release.clear()
+            before_jump = service.get_review(service._generation)
+            window.evaluate_js(f"document.querySelectorAll('.jump-to-page')[{jump_index}].click()")
+            assert page_started.wait(5)
+            assert window.evaluate_js("document.activeElement === document.getElementById('docx-page-view') && Array.from(document.querySelectorAll('.jump-to-page')).every(b => b.disabled)")
+            # Text selection while an image is pending must keep its view and focus.
+            window.evaluate_js("document.querySelectorAll('.show-in-text')[2].click()")
+            page_release.set()
             wait("document.getElementById('docx-page-count').textContent === 'Page 2 of 2'")
+            assert window.evaluate_js("!document.getElementById('highlighted-preview').hidden && document.activeElement === document.querySelectorAll('#highlighted-preview mark')[2]")
+            # Jumping to the already loaded page requires no second render.
+            window.evaluate_js(f"document.querySelectorAll('.jump-to-page')[{jump_index}].click()")
+            assert window.evaluate_js(f"!document.getElementById('docx-page-view').hidden && document.activeElement === document.getElementById('docx-page-view') && document.querySelector('tr.finding-active code').textContent === 'f{jump_index}'")
+            assert service.get_review(service._generation) == before_jump
             assert window.evaluate_js("document.getElementById('btn-docx-next').disabled && !document.getElementById('btn-docx-prev').disabled")
-            window.evaluate_js("document.getElementById('btn-docx-text').click()")
+            window.evaluate_js("document.querySelectorAll('.show-in-text')[2].click()")
+            assert window.evaluate_js("document.activeElement === document.querySelectorAll('#highlighted-preview mark')[2]")
             assert window.evaluate_js("!document.getElementById('highlighted-preview').hidden && document.getElementById('docx-page-view').hidden")
             assert window.evaluate_js("document.querySelectorAll('#highlighted-preview mark').length") == (8 if is_pdf else 9)
             window.evaluate_js("document.getElementById('btn-docx-pages').click()")
@@ -152,18 +220,31 @@ def _run_viewer_check(source):
             assert len(calls) == 1
             window.evaluate_js("document.getElementById('chk-review-confirmed').click(); document.getElementById('btn-confirm-review').click()")
             wait("!document.getElementById('btn-export-txt').disabled")
+            window.evaluate_js("document.getElementById('btn-docx-prev').click()")
+            wait("document.getElementById('docx-page-count').textContent === 'Page 1 of 2'")
+            page_started.clear()
+            page_release.clear()
+            window.evaluate_js(f"document.querySelectorAll('.jump-to-page')[{jump_index}].click()")
+            assert page_started.wait(5)
             window.evaluate_js("document.getElementById('btn-close-doc').click()")
             wait("!window.__PRIVATAPH_STATE__.reviewLoaded")
+            page_release.set()
+            service.wait_for_idle()
+            assert window.evaluate_js("document.getElementById('active-finding-status').textContent === ''")
             assert window.evaluate_js("!document.getElementById('docx-page-image').hasAttribute('src') && document.getElementById('docx-preview-tools').hidden")
             assert service._docx_preview is None
             window.evaluate_js(f"document.getElementById('{open_button}').click()")
             wait(f"document.getElementById('docx-preview-status').textContent.includes('{failure_message}')")
             assert window.evaluate_js("!document.getElementById('btn-docx-pages').disabled && document.getElementById('docx-preview-spinner').hidden")
+            assert window.evaluate_js("Array.from(document.querySelectorAll('.jump-to-page')).every(b => b.disabled && document.getElementById(b.getAttribute('aria-describedby')).textContent === 'Pages unavailable')")
+            window.evaluate_js("document.querySelector('.show-in-text').click(); window.oldJumpButton.click(); delete window.oldJumpButton")
+            assert window.evaluate_js("!document.getElementById('highlighted-preview').hidden && document.activeElement === document.querySelector('mark.finding-active')")
             assert window.evaluate_js("!document.getElementById('highlighted-preview').hidden && document.getElementById('docx-page-view').hidden")
             window.evaluate_js("window.__privataphSubmitForTest('Synthetic plain input')")
             wait("window.__PRIVATAPH_STATE__.reviewLoaded && document.getElementById('docx-preview-tools').hidden")
             assert window.evaluate_js("!document.getElementById('docx-page-image').hasAttribute('src')")
             assert service._docx_preview is None
+            _check_text_navigation(window, service, wait)
             if not is_pdf:
                 def fail_cleanup(*args, cancel_check, **kwargs):
                     cleanup_started.set()

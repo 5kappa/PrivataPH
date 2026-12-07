@@ -60,7 +60,8 @@ def test_preview_preserves_review_and_export_gates(session, monkeypatch, failure
         assert data == snapshot
         if failure:
             raise PreviewError("WORD_UNAVAILABLE", "Word is unavailable.")
-        return DocxPreview(synthetic_pdf(), 2, (findings[0].finding_id,), tuple(f.finding_id for f in findings[1:]))
+        return DocxPreview(synthetic_pdf(), 2, (findings[0].finding_id,), tuple(f.finding_id for f in findings[1:]),
+                           finding_pages=((findings[0].finding_id, 1),))
 
     monkeypatch.setattr(service_module, "convert_docx_preview", convert)
     bridge = PrivataPHBridge(service, object())
@@ -68,6 +69,7 @@ def test_preview_preserves_review_and_export_gates(session, monkeypatch, failure
     service.wait_for_idle()
     status = bridge.docx_preview(gen)["data"]
     assert status["state"] == ("FAILED" if failure else "READY")
+    assert status["finding_pages"] == ({} if failure else {before["findings"][0]["finding_id"]: 1})
     assert service.get_review(gen) == before
     service.check_export_preconditions(gen, "txt")
     assert service.operation_status(gen).state is OperationState.READY

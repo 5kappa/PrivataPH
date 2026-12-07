@@ -23,7 +23,7 @@ documents; the runner deliberately accepts no document path. Run from ordinary
 PowerShell if the sandbox disallows Windows PowerShell script execution. Respect
 your workstation's execution policy rather than changing it for this probe.
 
-To perform the deferred offline check, disconnect networking before the second
+To repeat the offline check on another workstation, disconnect networking before the second
 command, reconnect afterward, and report the run result and its `evidence.json`.
 The runner cannot certify that networking was disconnected: `offline_proven`
 stays false until the manual evidence is reviewed. A different workstation also
@@ -46,11 +46,16 @@ and checks that PDF color stays within the identifier's painted bounds.
 
 Review artifacts are intentionally retained, and failed runs can retain an owned
 input copy. This runner is **not proof of product lifecycle cleanup**. Word/Windows
-may retain recent-file or recovery state; Gate 1's retention checks remain open.
+may retain recent-file or recovery state; the accepted retention-inspection limits
+are recorded in the permanent testing documentation linked below.
 Never erase shared history or terminate all Word processes. The supervisor may
 end only its recorded Word PID with a matching creation time. Macro/link options
 are restored on handled exit; forced termination has separate limitations.
 
-See the [plan](../../docs/DOCX_PREVIEW_PLAN.tmp.md) and
-[acceptance checklist](../../docs/DOCX_PREVIEW_ACCEPTANCE.tmp.md). Product
-integration, privacy acceptance and a completed fix-list entry remain later work.
+See [current preview acceptance and retained limits](../../docs/TESTING.md#current-preview-acceptance-and-retained-limits)
+for the accepted feasibility scope, offline confirmation and remaining retention
+limits, and [the current architecture](../../docs/ARCHITECTURE.md#9-session-export-transaction-and-demonstration-setup)
+for the application implementation. The temporary planning/checklist documents
+have been retired to the ignored local archive; they are not required to use
+this probe or understand the product. Product integration and finding navigation
+are implemented; separate broad DOCX release sign-off retains its documented status.

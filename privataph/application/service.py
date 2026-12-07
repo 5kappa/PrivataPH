@@ -637,6 +637,7 @@ class PrivataPHService:
                 "page_count": preview.page_count if preview else 0,
                 "mapped_count": len(preview.mapped_ids) if preview else 0,
                 "unmapped_count": len(preview.unmapped_ids) if preview else 0,
+                "finding_pages": dict(preview.finding_pages) if preview else {},
                 "error": self._preview_error.to_dict() if self._preview_error else None,
             }
 

@@ -83,9 +83,10 @@
             <button id="btn-docx-next" type="button" aria-label="Next original page" disabled>Next</button>
             <span class="muted">Fit to width</span>
           </div>
-          <div id="docx-page-view" class="docx-page-view" tabindex="0" aria-label="Original document page" hidden>
+          <div id="docx-page-view" class="docx-page-view" tabindex="0" aria-label="Original document page" aria-describedby="active-finding-status" hidden>
             <img id="docx-page-image" alt="">
           </div>
+          <p id="active-finding-status" class="muted" role="status" aria-live="polite"></p>
           <div id="highlighted-preview" class="text-preview" tabindex="0">No active document loaded.</div>
         </section>
 
@@ -115,7 +116,7 @@
                 <th>Classification</th>
                 <th>Evidence</th>
                 <th>Mask</th>
-                <th>Trace</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="findings-tbody">
