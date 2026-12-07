@@ -313,6 +313,7 @@ def test_cropped_page_origin_and_hidden_finding_counts(engine):
     preview = prepare_pdf_preview(data, findings, document=document)
     assert preview.mapped_ids == (findings[1].finding_id,)
     assert preview.unmapped_ids == (findings[0].finding_id,)
+    assert dict(preview.finding_pages) == {f.finding_id: 0 for f in findings}
     assert_highlight_pixels(preview, (36, 92, 576, 756))
 
 

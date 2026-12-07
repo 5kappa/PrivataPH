@@ -544,7 +544,7 @@ changes or Windows policy changes were made to obtain the passing result.
 PDF highlight slices 1–4 are complete, with the user's application verification
 recorded above. F2 navigation and a dedicated PDF viewer remain separate work.
 The DOCX feasibility/retention limits and separate final DOCX release acceptance
-remain as documented in the [DOCX plan](DOCX_PREVIEW_PLAN.tmp.md).
+are retained in [current preview acceptance and retained limits](#current-preview-acceptance-and-retained-limits).
 `pyproject.toml` and `uv.lock` are unchanged. No staging, commit or push occurred.
 
 ## Preview cleanup failure follow-up — 2026-12-07
@@ -580,3 +580,254 @@ application inspection or screenshots were performed. Dependency declarations
 and lock are unchanged.
 After guarding the alert's text update against repeated polling announcements,
 the automated viewer tests were rerun: **2 passed in 15.05s**.
+
+## F2 slice 1: Show in text — 2026-12-07
+
+Added UI-only finding navigation using existing finding IDs and UTF-16 highlights.
+The automated WebView2 viewer cases cover DOCX/PDF switching during preview
+preparation and after page navigation, retained focus through the first image
+load, active row/passage identity, and unchanged review payloads. Both also run
+a synthetic paste case with three identical values (two in one unit), a non-BMP
+prefix, and 160 filler lines. Assertions check exact target text, passage/window
+scroll bounds, focus, outline styling, single active selection, unchanged
+confirmation/export gates before and after confirmation, stale-generation
+button rejection, and selection clearing on replacement and closure.
+
+```powershell
+node --check privataph/ui/assets/app.js
+.\.venv\Scripts\python.exe -m pytest -q tests/test_docx_pdf_preview_ui.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_phase3b_bridge_and_ui.py tests/test_docx_preview_service.py tests/test_pdf_preview_service.py tests/test_export_worker.py -k 'not live_app and not interactive'
+```
+
+Initial viewer result: **2 passed in 21.36s**. Related bridge, preview-service,
+and export regressions: **54 passed, 3 deselected in 11.57s**. The existing locked
+environment was reused without dependency changes. No screenshots or agent
+visual application inspection were performed. Tests activate native buttons
+programmatically; direct keyboard and visual acceptance remain for the user.
+The full suite and real-Word conversion checks were not rerun for this UI-only
+slice. Jump to page and complete F2 acceptance remain pending.
+After associating focused passages with the active-finding status for accessible
+description, the final automated viewer rerun passed: **2 passed in 15.50s**.
+The user subsequently verified Show in text in the application.
+
+## F2 slice 2: Jump to page — 2026-12-07
+
+Added Jump to page for PDF and converted-DOCX original previews, using PDF
+finding page anchors and the physical start page of the existing verified Word
+range. The preview status adds only `finding_pages` (finding IDs to zero-based
+physical page indices). Exact highlight mapping remains separate: a cropped PDF
+finding can still have a known page. Tests cover invalid helper metadata, missing
+targets without losing highlights, bridge projection and unchanged review gates.
+
+The two automated WebView2 cases cover disabled/loading/unmapped/failure states,
+correct page selection and viewer focus, jumping to an already loaded page,
+text navigation during an outstanding page request, stale buttons, closure
+during page rendering, preserved spinner/cleanup behavior, and slice 1 regression.
+No screenshots or agent visual application inspection were performed. Direct
+keyboard and visual acceptance of this slice remain for the user.
+
+```powershell
+node --check privataph/ui/assets/app.js
+.\.venv\Scripts\python.exe -m pytest -q tests/test_docx_preview_conversion.py tests/test_docx_preview_service.py tests/test_pdf_preview_service.py tests/test_pdf_highlight_mapping.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_docx_pdf_preview_ui.py
+.\.venv\Scripts\python.exe -m pytest -q -k 'not live_app and not interactive and not live_pywebview and not live_docx_pages'
+```
+
+Focused result: **84 passed, 5 skipped in 9.73s**. Initial viewer result:
+**2 passed in 18.73s**. Broader regression result: **313 passed, 5 skipped,
+6 deselected in 29.67s**. The six deselections comprise the two viewer cases
+run separately and four legacy live/self-test/interactive application checks;
+the complete unfiltered suite was not run. The existing locked environment
+was reused; dependencies and lock are unchanged.
+
+Outside the restricted sandbox, with synthetic documents only:
+
+```powershell
+$env:PRIVATAPH_WORD_PREVIEW_TESTS = '1'
+.\.venv\Scripts\python.exe -m pytest -q --tb=short tests/test_docx_preview_conversion.py -k real_word
+```
+
+Result: **5 passed, 16 deselected in 37.84s**. This includes the four existing
+Word regressions and a new two-page fixture with repeated identifiers, a non-BMP
+prefix, an explicit page break and numbering starting at 7. Assertions verify
+targets 0/1 match the generated PDF's physical order, both pages contain the
+expected synthetic identifier, and operation-owned temporary files are removed.
+After guarding unchanged reason text against repeated DOM updates and associating
+the page viewer with active-finding status, the final viewer rerun passed:
+**2 passed in 15.91s**. JavaScript syntax and `git diff --check` passed.
+
+## DOCX table original-preview diagnosis, slice 1 — 2026-12-07
+
+Question: do original-page table mappings fail because Word changes the table
+collection while detection and extracted-text highlighting still work?
+Compared one two-row table, two adjacent one-row tables, and two one-row tables
+separated by a plain paragraph. All contain the same two synthetic TIN values
+in ordinary two-column cells. This controls the values and cell content while
+varying the table layout; Word's interpretation of adjacent table boundaries is
+the suspected cause. The separator control also introduces a paragraph, so this
+is a focused reproduction rather than an exhaustive test of table structures.
+
+The regression constructs its source XML in
+`test_real_word_table_layout_keeps_every_finding_mapped`. A temporary copy of the
+Word helper adds only expected/observed table counts and accepted table indices
+to operation metadata; production code is unchanged. The test prints only these
+safe structural diagnostics, finding IDs, counts and page targets, never document
+text or paths. Temporary conversion files are verified removed before assertions.
+
+| Layout | Importer tables | Word tables | Accepted table indices | Findings / highlights / page targets |
+| --- | --- | --- | --- | --- |
+| One two-row table | 1 | 1 | 0 | 2 / 2 / 2 |
+| Two tables separated by a paragraph | 2 | 2 | 0, 1 | 2 / 2 / 2 |
+| Two adjacent tables | 2 | 1 | none | 2 / 0 / 0 |
+
+This confirms the exact rejection path for the adjacent synthetic case:
+`word_preview.ps1` populates `validTables` only when the total Word and importer
+table counts agree. Word exposes the two adjacent source tables as one, leaving
+`validTables` empty. `Get-ParagraphRange` then rejects each table unit, and the
+conversion loop marks each finding unmapped before applying a highlight or
+looking up a page. It is not a second detector or a loss of extracted findings.
+The user's actual document has not been inspected, so other table-mapping
+failures remain possible.
+
+Reproduction outside the restricted sandbox:
+
+```powershell
+$env:PRIVATAPH_WORD_PREVIEW_TESTS = '1'
+.\.venv\Scripts\python.exe -m pytest -q -s -rx --tb=short tests/test_docx_preview_conversion.py -k table_layout_keeps
+```
+
+Result: **2 passed, 1 xfailed, 21 deselected in 19.18s**. The adjacent case is
+a strict expected failure at the assertion that both detected findings must be
+mapped. It must be unmarked when slice 2 fixes the mapper; an unexpected pass
+fails the suite rather than silently accepting the old limitation. The test also
+requires no unmapped IDs, page targets for both findings and both PDF highlights.
+
+Environment: Windows 11 build 26200, CPython 3.13.18 x64, installed Word binary
+16.0.14334.21048, pytest 9.2.0, docx2python 3.7.2, pdfplumber 0.11.11, lxml 6.1.3,
+existing `uv.lock`, base commit `7e273b86b45a8f1c2c525c228a03de7b1344dee5`
+with the uncommitted F2 slices and this test. No production changes, dependency
+changes, application visual inspection or screenshots. No broad regression rerun
+was needed for this test/documentation-only diagnosis. The mapper fix remains
+slice 2; the existing permissive showcase test should be strengthened with it.
+
+## DOCX table original-preview fix, slice 2 — 2026-12-07
+
+Fixed the adjacent-table failure reproduced above. Python now checks the original
+OOXML table shapes against the analyzed structure and places collision-free
+bookmarks around affected cell paragraphs in the owned conversion copy. Word
+looks up those bookmarks rather than requiring its table collection to match the
+source table count. Exact paragraph/finding text and UTF-16 offset checks remain.
+The same verified range supplies the highlight and physical page target; there
+is no new detector, global value search, or UI/bridge contract change.
+
+The admitted source bytes are retained unchanged. Unit checks compare every
+other ZIP member exactly, remove only generated markers and compare canonical
+source XML, require unchanged normalized units, and cover existing bookmark
+name/ID collisions and changed table shapes. The conversion copy remains subject
+to the existing source/member/expanded-size bounds and owned-file cleanup.
+
+Removed the adjacent case's strict expected-failure marker and the temporary
+diagnostic helper; all three layout controls now require two mapped findings,
+two original-PDF highlights and both page targets. The existing nine-finding
+showcase now requires every finding to map; its former allowance for skipped
+table findings is removed. Additional real-Word cases verify:
+
+- A changed cell cannot steal an identical value in the next adjacent table.
+- An empty cell paragraph followed by hard-break units and non-BMP prefixes
+  preserves exact finding offsets and highlights.
+- Repeated values in tables on different physical pages receive targets 0/1.
+
+Commands (same locked environment, Word 16.0.14334.21048 and base commit/working
+checkout recorded in slice 1; dependencies and lock unchanged):
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_docx_preview_conversion.py tests/test_docx_source_snapshot.py tests/test_docx_preview_service.py tests/test_pdf_preview_service.py
+.\.venv\Scripts\python.exe -m pytest -q -k 'not live_app and not interactive and not live_pywebview and not live_docx_pages'
+.\.venv\Scripts\python.exe -m pytest -q tests/test_docx_pdf_preview_ui.py
+```
+
+Focused result: **58 passed, 10 skipped in 10.04s**, before adding the later-page
+Word case. Final broader regression result: **315 passed, 11 skipped,
+6 deselected in 34.28s**. The eleven skipped Word cases were verified separately
+outside the restricted sandbox. The six deselections comprise the two viewer
+cases run separately and four legacy live/self-test/interactive checks. The
+complete unfiltered suite was not run, and no agent application visual inspection
+or screenshots were performed.
+
+Outside the sandbox, with synthetic inputs only:
+
+```powershell
+$env:PRIVATAPH_WORD_PREVIEW_TESTS = '1'
+.\.venv\Scripts\python.exe -m pytest -q --tb=short tests/test_docx_preview_conversion.py -k real_word
+.\.venv\Scripts\python.exe -m pytest -q --tb=short tests/test_docx_preview_conversion.py -k 'later_page or table_mismatch or hard_break_and_unicode'
+```
+
+The first run passed **10 tests, 18 deselected in 71.79s**, including all former
+Word cases, the three layout controls, the changed-cell check, and the hard-break
+case. After a type/collection cleanup and adding the later-page case, the second
+run passed **3 tests, 26 deselected in 20.54s**, verifying that new case and
+rerunning changed-cell and hard-break checks against the final implementation.
+All eleven distinct Word cases have passed across these runs. Every real-Word
+test requires owned temporary files to be removed. Application visual acceptance
+of the repaired table preview remains for the user.
+Final automated WebView2 regression: **2 passed in 17.12s**. `git diff --check`
+passed; no staging or commits were performed.
+
+## Current preview acceptance and retained limits
+
+**Recorded 2026-12-07.** The user confirmed Show in text works, then confirmed
+that original-page table highlighting and navigation work after the adjacent-table
+repair. This records functional acceptance of those tested workflows. Automated
+WebView2 assertions cover text/page navigation for PDF and converted DOCX; all
+eleven distinct real-Word cases have passed across the runs above. A separate
+manual keyboard walkthrough was not recorded. The earlier pending application
+statements above describe their slices at the time; this record controls the
+current functional acceptance status.
+
+Separate broad final DOCX release acceptance was not explicitly given in these
+confirmations. That sign-off and the retention limits below keep their separate
+status; navigation acceptance does not imply universal DOCX fidelity or complete
+cache inspection.
+
+### Retained feasibility evidence and limits
+
+The two temporary DOCX planning/checklist documents are retired to the ignored
+local archive. These permanent records preserve their accepted conclusions and
+limits; collaborators do not need the archived files.
+
+- **Faithful viewing:** Desktop Word-to-PDF was demonstrated on Windows 11
+  build 26200, Word 16.0 build 14334 and Python 3.13.18. Typed COM-reflection
+  SaveAs/Quit superseded earlier unreliable automation attempts. Source preservation,
+  bounded conversion, handled cleanup and protection of a separate unsaved Word
+  session were demonstrated. The evidence is workstation/fixture-specific, with
+  extracted text retained as fallback.
+- **Highlight feasibility:** The [synthetic probe](../spikes/docx_preview_probe/README.md)
+  and [recorded result](../spikes/docx_preview_probe/result-20261206.json) cover
+  12 cases, 15 findings, 14 exact highlights and one deliberately changed passage
+  rejected. Split runs, repeated values, Unicode, hard breaks, wraps and ordinary
+  tables were checked. Maximum measured horizontal glyph-coordinate variation
+  was 0.05424pt; this is not pixel-identical fidelity. The later table fix and
+  its stricter acceptance tests are recorded above.
+- **Offline confirmation:** The user confirmed Wi-Fi stayed disabled for the
+  portable 12-case probe, which passed in 9.388s. This is manual confirmation,
+  not independent network monitoring or evidence for every workstation. The
+  probe's raw recorded output remains unchanged.
+- **Recognition source:** Detection stays on the analyzed DOCX snapshot. An
+  early converted-PDF comparison omitted a visible emoji from extracted text,
+  so converted PDF text must not replace the recognition source. Temporary cell
+  bookmarks are confined to the conversion copy; sanitized exporters remain separate.
+- **Retention inspection:** Gates 1 and 2 were accepted with the documented gap.
+  Seven changed Temp observations were unreadable or above the scan bound; six
+  remained after closure. They were not proved clean or attributed to Word.
+  A 640-second observation using the unchanged ten-minute AutoRecover setting
+  produced no recovery artifact, so deletion of an actual AutoRecover file was
+  not exercised. The user accepted deferring further investigation; any discovered
+  raw-content recovery retention remains a defect.
+- **Cleanup boundary:** Remove owned conversion files, preview state and exact
+  owned recent/history entries on handled exits, preserving unrelated history,
+  pins and Word sessions. Handled-exit option restoration was checked; arbitrary
+  forced termination while options differ has a separate restoration limitation.
+  Decision 017 does not promise forensic erasure, and full retention safety has
+  not been proved. The original-content preview never relaxes coverage warnings
+  or review/export gates. The old feasibility runner's 60-second limit does not
+  replace the application's 30-second processing budget.

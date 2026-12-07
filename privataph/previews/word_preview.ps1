@@ -88,12 +88,9 @@ function Get-ParagraphRange($Document,[string]$UnitId) {
         return $script:bodyParagraphs[[int]$Matches[1]].Range.Duplicate
     }
     if ($baseId -match '^t(\d+)_r(\d+)_c(\d+)_p(\d+)$') {
-        # shortcut: adjacent tables may lack a stable Word container; report
-        # unmapped, and add structural alignment only if that coverage is needed.
-        if (-not $script:validTables.ContainsKey([int]$Matches[1])) { throw 'Table structure differs.' }
-        $table=$Document.Tables.Item(([int]$Matches[1]+1))
-        $cell=$table.Rows.Item(([int]$Matches[2]+1)).Cells.Item(([int]$Matches[3]+1))
-        return $cell.Range.Paragraphs.Item(([int]$Matches[4]+1)).Range.Duplicate
+        $name=[string]$request.table_bookmarks.PSObject.Properties[$baseId].Value
+        if (-not $name -or -not $Document.Bookmarks.Exists($name)) { throw 'Cell bookmark missing.' }
+        return $Document.Bookmarks.Item($name).Range.Duplicate
     }
     throw 'Unsupported unit identity.'
 }
@@ -141,21 +138,6 @@ try {
     $doc=$app.Documents.Open((Join-Path $Root 'source.docx'),$false,$false,$false)
     $doc.ActiveWindow.View.Type=3
     $script:bodyParagraphs=@($doc.Paragraphs | Where-Object { -not $_.Range.Information(12) })
-    $script:validTables=@{}
-    # Do not redirect a later table after Word changes the table collection.
-    if ($doc.Tables.Count -eq $request.table_shapes.Count) {
-        for ($ti=0;$ti -lt $request.table_shapes.Count;$ti++) {
-            try {
-                $table=$doc.Tables.Item($ti+1)
-                $expectedRows=@($request.table_shapes[$ti])
-                $valid=$table.Rows.Count -eq $expectedRows.Count
-                for ($ri=0;$ri -lt $expectedRows.Count;$ri++) {
-                    if ($table.Rows.Item($ri+1).Cells.Count -ne [int]$expectedRows[$ri]) { $valid=$false }
-                }
-                if ($valid) { $script:validTables[$ti]=$true }
-            } catch {}
-        }
-    }
     $original=$doc.Content.Text
     $doc.Repaginate()
     $pages=$doc.ComputeStatistics(2)
@@ -165,6 +147,7 @@ try {
     }
     $mapped=@()
     $unmapped=@()
+    $findingPages=@{}
     foreach ($finding in @($request.findings)) {
         $range=$null
         try {
@@ -181,12 +164,18 @@ try {
         if ($null -eq $range) { $unmapped+=[string]$finding.id;continue }
         $range.HighlightColorIndex=7
         $mapped+=[string]$finding.id
+        try {
+            $point=$range.Duplicate
+            $point.Collapse(1) # wdCollapseStart: a wrapped finding targets its first page.
+            $page=[int]$point.Information(3)-1 # wdActiveEndPageNumber ignores page-number labels.
+            if ($page -ge 0 -and $page -lt $pages) { $findingPages[[string]$finding.id]=$page }
+        } catch {} # A missing page target must not discard an otherwise valid preview.
     }
     $doc.Repaginate()
     if ($doc.Content.Text -cne $original -or $doc.ComputeStatistics(2) -ne $pages) { throw 'Layout or text changed.' }
     $pdf=Join-Path $Root 'preview.pdf'
     [void]$doc.GetType().InvokeMember('SaveAs',[Reflection.BindingFlags]::InvokeMethod,$null,$doc,[object[]]@([string]$pdf,[int]17))
-    $reply=@{ok=$true;pages=[int]$pages;mapped_ids=@($mapped);unmapped_ids=@($unmapped);settings_restored=$false}
+    $reply=@{ok=$true;pages=[int]$pages;mapped_ids=@($mapped);unmapped_ids=@($unmapped);finding_pages=$findingPages;settings_restored=$false}
 } catch { $reply.ok=$false }
 finally {
     if ($guard -ne $null) { try { $guard.Close(0) } catch {} }

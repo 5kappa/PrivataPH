@@ -69,7 +69,9 @@ def test_same_snapshot_is_read_once_analyzed_and_rendered(session, monkeypatch, 
     service.wait_for_idle()
     status = bridge.docx_preview(gen)["data"]
     assert status == {"source_format": "pdf", "state": "READY", "page_count": 2,
-                      "mapped_count": 8, "unmapped_count": 0, "error": None}
+                      "mapped_count": 8, "unmapped_count": 0, "error": None,
+                      "finding_pages": {"f0": 0, "f1": 0, "f2": 0, "f3": 0, "f4": 0,
+                                        "f5": 0, "f6": 0, "f7": 1}}
     assert service._docx_preview.pdf_bytes is service._active_pdf_bytes
     assert len(service._docx_preview.pdf_mapping.rectangles) == 8
     assert service._docx_preview.pdf_mapping.unmapped_ids == ()

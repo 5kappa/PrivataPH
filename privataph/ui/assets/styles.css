@@ -337,6 +337,8 @@ textarea {
   border-radius: 4px;
 }
 .docx-page-view img { display: block; width: 100%; height: auto; background: white; }
+.docx-page-view:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.jump-to-page + .muted { margin-left: 4px; font-size: 11px; }
 .docx-page-controls[hidden], .docx-page-view[hidden], .docx-preview-tools[hidden],
 #highlighted-preview[hidden] { display: none; }
 
@@ -378,6 +380,24 @@ mark.hl-ambiguous {
   background: var(--highlight-overlap);
   border-bottom: 2px solid var(--danger);
   padding: 0 1px;
+}
+
+mark.finding-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  scroll-margin: 8px;
+}
+
+.data-table tr.finding-active {
+  background: var(--accent-soft);
+}
+
+.finding-active-label {
+  font-weight: 600;
+}
+
+#active-finding-status:empty {
+  display: none;
 }
 
 .warnings-list {

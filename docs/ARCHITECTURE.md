@@ -44,9 +44,10 @@ The initial supported platform is Windows 11 x64. Treat Windows 10 as untested r
 
 ### Screens and playback
 
-- **Review:** paste or select a file, run analysis, inspect warnings and findings, and compare input with sanitized logical text. DOCX imports automatically request an original-page preview through desktop Word; PDF imports use their analyzed source snapshot directly. The shared viewer displays one in-memory PDF page image at a time, fit to width, with Previous/Next and mapped/unmapped counts. PDF PNGs include translucent yellow highlights for verified findings, including supported line wraps; uncertain findings remain unmapped. Extracted text retains exact logical highlights and paragraph/table structure as an accessible fallback; the sanitized logical preview remains separate. Missing Word, unsupported content or preview failure leaves text available without changing review/export gates. Paste/TXT retain their text previews. F2 finding-to-passage navigation remains separate.
+- **Review:** paste or select a file, run analysis, inspect warnings and findings, and compare input with sanitized logical text. DOCX imports automatically request an original-page preview through desktop Word; PDF imports use their analyzed source snapshot directly. The shared viewer displays one in-memory PDF page image at a time, fit to width, with Previous/Next and mapped/unmapped counts. PDF PNGs include translucent yellow highlights for verified findings, including supported line wraps; uncertain findings remain unmapped. Extracted text retains exact logical highlights and paragraph/table structure as an accessible fallback; the sanitized logical preview remains separate. Missing Word, unsupported content or preview failure leaves text available without changing review/export gates. Paste/TXT retain their text previews. F2 text/page navigation is implemented as described below; user functional acceptance is recorded in TESTING.md.
 - **Automata:** select a catalog pattern and view its expression, epsilon-NFA, DFA, minimized DFA, transformation summaries, transition table, and bounded execution trace.
 - **Trace controls:** Previous, Next, Play/Pause, and Reset. Replay the Python engine's recorded events locally in JavaScript. Keep graph positions fixed during playback and highlight the current state and transition.
+- **Finding navigation (F2):** Show in text switches to extracted input, scrolls to the existing exact finding mark, and focuses it. PDF/DOCX rows also offer Jump to page, which opens the original-page preview at the finding's first physical page and focuses the viewer. Page actions are disabled with a visible reason during loading, on preview failure, or without a reliable page target; text navigation remains available. The active passage has an outline, its table row has an Active label, and a preview status identifies the finding without claiming an individually selected PNG highlight. Selection is session-only, clears with document UI state, and rejects stale-generation actions. It does not change detection, masking, confirmation, warning acknowledgements, or export gates. The user verified navigation and the repaired DOCX table behavior on 2026-12-07; a separate manual keyboard walkthrough was not recorded. See [current acceptance](TESTING.md#current-preview-acceptance-and-retained-limits).
 - **Finding labels:** show every accepting type as a possible format match and show any specific supported classification separately. Findings are read-only; the initial review screen does not introduce a control for unmasking accepted matches.
 - **Export:** show the review view, require explicit confirmation and required warning acknowledgements, then let Python present the destination dialog. A blocking warning keeps export disabled.
 
@@ -167,7 +168,7 @@ Expose only these application operations through one dedicated API object. Other
 | `submit_text(text)` | Start the same workflow for pasted input. |
 | `operation_status(generation)` | Return bounded progress/state/error records for the active operation, including an independent service-level `preview_cleanup_error`. |
 | `review(generation)` | Return complete admitted review content, findings, and warnings. |
-| `docx_preview(generation, start=False)` | Request or poll optional DOCX/PDF page preparation; return only safe source-format/state/count/error metadata. Existing name retained for both formats. |
+| `docx_preview(generation, start=False)` | Request or poll optional DOCX/PDF page preparation; return safe source-format/state/count/error metadata and finding-ID/page-index targets. Existing name retained for both formats. |
 | `docx_preview_page(generation, page_index)` | Return one bounded in-memory PNG data URL for the active preview; reject invalid pages and stale sessions. |
 | `automaton_view(pattern_id, stage)` | Return a bounded view of a catalog-generated machine. |
 | `trace(generation, finding_id)` | Return a bounded privacy-safe trace for a selected finding. |
@@ -322,8 +323,30 @@ image and clears its source on replacement/closure. Late results cannot restore
 a closed preview.
 The supervisor stops only its own helper and PID/start-time-verified Word instance.
 Source byte/page/output limits, cancellation and safe diagnostic errors are enforced.
-Table count and row/cell shapes must agree before table indices are used; otherwise
-those findings are unmapped. DOCX blocking-coverage documents use the existing fallback.
+For table findings, Python checks the captured OOXML table shapes against the
+analyzed structure and adds collision-free bookmarks around the affected source
+cell paragraphs in an operation-owned conversion copy. Existing ZIP parts and
+paragraph content are preserved; the admitted source snapshot and input file are
+unchanged. The copy stays within the existing source/member/expanded-size bounds.
+Word resolves these bookmarks instead of table indices, so adjacent source tables
+can merge without losing cell identity. Exact paragraph text, hard-break handling
+and UTF-16 finding-range verification still precede highlighting and page lookup.
+Missing bookmarks or mismatched text leave the finding unmapped rather than
+searching for an identical value elsewhere. Conversion-copy files use the existing
+cleanup path and never feed sanitized exporters. DOCX blocking-coverage documents
+use the existing fallback.
+
+The session preview also retains immutable finding-ID/physical-page pairs.
+PDF targets reuse consistent in-range finding page anchors independently of
+exact highlight geometry. The Word helper duplicates each verified DOCX finding
+range, collapses it to its start, and reads `wdActiveEndPageNumber` (zero-based
+after conversion), ignoring adjusted page-number labels. A failed page lookup
+omits only that target. The supervisor validates target IDs against mapped IDs
+and checks integer page bounds. Existing `docx_preview` metadata exposes only
+the finding-ID-to-page-index map as `finding_pages`, alongside counts/status;
+no geometry or raw content is added to that response. Page navigation reuses
+the existing image loader, generation/version guards, cancellation and cleanup.
+Switching to text while an image loads does not restore the page view or focus.
 
 PDF import likewise captures one bounded read-only snapshot through
 `read_pdf_file_bytes`, normalizes it with `import_pdf_bytes`, and retains it only

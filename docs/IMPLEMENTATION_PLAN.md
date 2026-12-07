@@ -36,6 +36,16 @@ checks separately passing outside the sandbox; detailed
 commands, environments, and limitations are in [TESTING.md](TESTING.md).
 UI/Review redesign and large-diagram readability remain deferred discussion work.
 
+Finding navigation is implemented: Show in text reveals the exact extracted
+passage, and Jump to page opens the original PDF or converted-DOCX preview page.
+Source-cell bookmarks repair DOCX table mappings when Word merges adjacent tables.
+The user confirmed the navigation and repaired table behavior; see
+[current preview acceptance and retained limits](TESTING.md#current-preview-acceptance-and-retained-limits).
+Latest scoped regressions passed `315` tests, with `11` opt-in Word checks skipped
+and `6` application cases deselected; two viewer tests and all eleven distinct
+Word cases passed separately. The full unfiltered suite was not rerun. Further
+UI work and a dedicated PDF viewer remain separate tasks.
+
 The phase records below preserve evidence at the time of each phase. Earlier
 pending/provisional statements and the original `201 passed` count are historical;
 the current status above and later verification records control.

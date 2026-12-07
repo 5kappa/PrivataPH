@@ -14,6 +14,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+import zipfile
 from typing import Callable, Sequence
 
 from privataph.documents.models import DocumentFormat, NormalizedDocument, UnitKind
@@ -37,6 +38,7 @@ class DocxPreview:
     mapped_ids: tuple[str, ...]
     unmapped_ids: tuple[str, ...]
     pdf_mapping: PdfHighlightMapping | None = field(default=None, repr=False)
+    finding_pages: tuple[tuple[str, int], ...] = ()
 
 
 _HELPER = Path(__file__).with_name("word_preview.ps1")
@@ -56,6 +58,63 @@ def _fail(code: str) -> PreviewError:
 
 def _read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def _bookmark_table_paragraphs(
+    source_bytes: bytes, findings: Sequence[Finding], table_shapes: list[list[int]],
+) -> tuple[bytes, dict[str, str]]:
+    """Preserve source cell identity across Word's adjacent-table merging."""
+    from lxml import etree
+    from privataph.documents.docx_adapter import DEFAULT_MAX_DOCX_EXPANDED_BYTES, DEFAULT_MAX_DOCX_ZIP_MEMBERS
+
+    paragraph_ids = tuple(dict.fromkeys(f.unit_id.split("_l")[0] for f in findings if f.unit_id.startswith("t")))
+    if not paragraph_ids:
+        return source_bytes, {}
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    w = "{" + ns["w"] + "}"
+    bookmarks: dict[str, str] = {}
+    try:
+        output = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(source_bytes)) as original:
+            members = original.infolist()
+            if (len(members) > DEFAULT_MAX_DOCX_ZIP_MEMBERS
+                    or sum(item.file_size for item in members) > DEFAULT_MAX_DOCX_EXPANDED_BYTES):
+                raise _fail("PREVIEW_UNSUPPORTED")
+            part = next(item for item in members if item.filename.lower() == "word/document.xml")
+            root = etree.fromstring(original.read(part), etree.XMLParser(resolve_entities=False, no_network=True))
+            if root.getroottree().docinfo.doctype:
+                raise _fail("PREVIEW_UNSUPPORTED")
+            tables = root.findall("./w:body/w:tbl", ns)
+            rows = [[row for row in table.findall(w + "tr") if row.findall(w + "tc")] for table in tables]
+            if [[len(row.findall(w + "tc")) for row in table_rows] for table_rows in rows] != table_shapes:
+                raise _fail("PREVIEW_UNSUPPORTED")
+            markers = root.findall(".//w:bookmarkStart", ns) + root.findall(".//w:bookmarkEnd", ns)
+            used_ids = {int(node.get(w + "id")) for node in markers}
+            used_names = {node.get(w + "name", "").casefold() for node in markers}
+            index = 0
+            for unit_id in paragraph_ids:
+                ti, ri, ci, pi = (int(part[1:]) for part in unit_id.split("_"))
+                paragraph = rows[ti][ri].findall(w + "tc")[ci].findall(w + "p")[pi]
+                while index in used_ids or ("PrivataPH_preview_" + str(index)).casefold() in used_names:
+                    index += 1
+                name = "PrivataPH_preview_" + str(index)
+                start = etree.Element(w + "bookmarkStart", {w + "id": str(index), w + "name": name})
+                end = etree.Element(w + "bookmarkEnd", {w + "id": str(index)})
+                paragraph.insert(1 if len(paragraph) and paragraph[0].tag == w + "pPr" else 0, start)
+                paragraph.append(end)
+                bookmarks[unit_id] = name
+                index += 1
+            xml = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+            if sum(item.file_size for item in members) - part.file_size + len(xml) > DEFAULT_MAX_DOCX_EXPANDED_BYTES:
+                raise _fail("PREVIEW_UNSUPPORTED")
+            with zipfile.ZipFile(output, "w") as marked:
+                for item in members:
+                    marked.writestr(item, xml if item is part else original.read(item))
+        return output.getvalue(), bookmarks
+    except PreviewError:
+        raise
+    except Exception:
+        raise _fail("PREVIEW_UNSUPPORTED") from None
 
 
 def render_docx_page(preview: DocxPreview, page_index: int) -> str:
@@ -118,8 +177,15 @@ def prepare_pdf_preview(
         if not 0 < page_count <= max_pages:
             raise _fail("PREVIEW_UNSUPPORTED")
         mapping = map_pdf_findings(source_bytes, document, findings, check_active=check_active)
+        finding_pages = tuple(
+            (f.finding_id, f.anchors[0].page_index) for f in findings
+            if f.anchors and type(f.anchors[0].page_index) is int
+            and 0 <= f.anchors[0].page_index < page_count
+            and all(a.page_index == f.anchors[0].page_index for a in f.anchors)
+        )
         return DocxPreview(source_bytes, page_count,
-                           tuple(dict.fromkeys(rect.finding_id for rect in mapping.rectangles)), mapping.unmapped_ids, mapping)
+                           tuple(dict.fromkeys(rect.finding_id for rect in mapping.rectangles)), mapping.unmapped_ids,
+                           mapping, finding_pages)
     except PreviewError:
         raise
     except Exception:
@@ -173,6 +239,11 @@ def convert_docx_preview(
     for table in range(max(table_rows, default=-1) + 1):
         rows = table_rows.get(table, {})
         shapes.append([rows.get(row, 0) for row in range(max(rows) + 1)] if rows else [])
+    conversion_bytes, table_bookmarks = _bookmark_table_paragraphs(source_bytes, findings, shapes)
+    if len(conversion_bytes) > max_source_bytes:
+        raise _fail("PREVIEW_UNSUPPORTED")
+    if cancel_check and cancel_check():
+        raise _fail("PREVIEW_CANCELLED")
 
     powershell = Path(os.environ["SYSTEMROOT"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     proc = None
@@ -184,9 +255,9 @@ def convert_docx_preview(
         with tempfile.TemporaryDirectory(prefix="privataph-preview-") as directory:
             root = Path(directory)
             try:
-                (root / "source.docx").write_bytes(source_bytes)
+                (root / "source.docx").write_bytes(conversion_bytes)
                 (root / "request.json").write_text(json.dumps({
-                    "findings": request, "max_pages": max_pages, "table_shapes": shapes,
+                    "findings": request, "max_pages": max_pages, "table_bookmarks": table_bookmarks,
                     "units": {item["unit_id"]: units[item["unit_id"]].text for item in request},
                 }), encoding="utf-8")
                 command = [str(powershell), "-NoProfile", "-STA", "-File", str(_HELPER), "-Root", str(root)]
@@ -215,17 +286,24 @@ def convert_docx_preview(
                     code = metadata.get("code")
                     raise _fail(code if code in ("WORD_UNAVAILABLE", "PREVIEW_UNSUPPORTED") else "PREVIEW_CONVERSION_FAILED")
                 mapped, unmapped = metadata["mapped_ids"], metadata["unmapped_ids"]
+                finding_pages = metadata["finding_pages"]
                 if (not isinstance(mapped, list) or not isinstance(unmapped, list)
                         or any(not isinstance(i, str) for i in mapped + unmapped)
                         or len(mapped + unmapped) != len(ids) or set(mapped + unmapped) != set(ids)
                         or not metadata.get("settings_restored")
                         or type(metadata["pages"]) is not int or not 0 < metadata["pages"] <= max_pages):
                     raise _fail("PREVIEW_CONVERSION_FAILED")
+                if (not isinstance(finding_pages, dict)
+                        or not set(finding_pages).issubset(mapped)
+                        or any(type(page) is not int or not 0 <= page < metadata["pages"]
+                               for page in finding_pages.values())):
+                    raise _fail("PREVIEW_CONVERSION_FAILED")
                 with (root / "preview.pdf").open("rb") as handle:
                     pdf = handle.read(max_pdf_bytes + 1)
                 if not pdf.startswith(b"%PDF-") or len(pdf) > max_pdf_bytes:
                     raise _fail("PREVIEW_UNSUPPORTED")
-                result = DocxPreview(pdf, metadata["pages"], tuple(mapped), tuple(unmapped))
+                result = DocxPreview(pdf, metadata["pages"], tuple(mapped), tuple(unmapped),
+                                     finding_pages=tuple(finding_pages.items()))
             except PreviewError as exc:
                 error = exc
             except Exception:

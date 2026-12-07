@@ -8,6 +8,7 @@
   var playTimer = null;
   var activeGeneration = 0;
   var reviewData = null;
+  var activeFindingId = null;
   var automatonData = null;
   var traceData = null;
   var traceStepIndex = 0;
@@ -175,6 +176,8 @@
     stopPolling();
     stopTracePlayback();
     reviewData = null;
+    activeFindingId = null;
+    setText("active-finding-status", "");
     exportPending = false;
     traceData = null;
     traceStepIndex = 0;
@@ -350,6 +353,8 @@
     el("btn-docx-prev").disabled = docxPageLoading || !docxPageReady || docxPageIndex === 0;
     el("btn-docx-next").disabled = docxPageLoading || !docxPageReady || !docxPreviewStatus ||
       docxPageIndex + 1 >= docxPreviewStatus.page_count;
+    updateJumpPageButtons();
+    updateActiveFinding();
   }
 
   function failDocxPreview(message) {
@@ -551,6 +556,9 @@
         var mark = document.createElement("mark");
         mark.className = finding.is_specific_classification ? "hl-specific" : "hl-ambiguous";
         mark.setAttribute("data-finding-id", finding.finding_id);
+        mark.id = "finding-text-" + finding.finding_id;
+        mark.setAttribute("tabindex", "-1");
+        mark.setAttribute("aria-describedby", "active-finding-status");
         mark.setAttribute("title", finding.finding_id + ": " + finding.classification);
         mark.textContent = text.slice(s16, e16);
         lineDiv.appendChild(mark);
@@ -610,6 +618,71 @@
     }
   }
 
+  function updateActiveFinding() {
+    var previous = document.querySelectorAll(".finding-active");
+    for (var i = 0; i < previous.length; i += 1) {
+      previous[i].classList.remove("finding-active");
+      var label = previous[i].querySelector(".finding-active-label");
+      if (label) { label.hidden = true; }
+    }
+    if (activeFindingId === null) { return; }
+    var mark = el("finding-text-" + activeFindingId);
+    var row = el("finding-row-" + activeFindingId);
+    if (!mark || !row) { return; }
+    mark.classList.add("finding-active");
+    row.classList.add("finding-active");
+    row.querySelector(".finding-active-label").hidden = false;
+    var status = "Active finding " + activeFindingId + (docxWantPages ?
+      " — use Show in text to identify the exact passage." : " — identified in extracted text.");
+    if (el("active-finding-status").textContent !== status) { setText("active-finding-status", status); }
+  }
+
+  function updateJumpPageButtons() {
+    var buttons = document.querySelectorAll(".jump-to-page");
+    var pages = docxPreviewStatus && docxPreviewStatus.finding_pages;
+    for (var i = 0; i < buttons.length; i += 1) {
+      var button = buttons[i];
+      var page = pages && pages[button.getAttribute("data-finding-id")];
+      var reason = docxPreviewLoading ? "Pages loading" :
+        (!docxPreviewStatus || docxPreviewStatus.state !== "READY" || !docxPageReady) ? "Pages unavailable" :
+        (!Number.isInteger(page) || page < 0 || page >= docxPreviewStatus.page_count) ? "Page not mapped" : "";
+      button.disabled = Boolean(reason);
+      var note = el(button.getAttribute("aria-describedby"));
+      if (note.textContent !== reason) { note.textContent = reason; }
+      note.hidden = !reason;
+    }
+  }
+
+  function jumpFindingToPage(findingId, generation) {
+    if (generation !== activeGeneration || !reviewData || docxPreviewLoading || !docxPageReady ||
+        !docxPreviewStatus || docxPreviewStatus.state !== "READY") { return; }
+    var page = docxPreviewStatus.finding_pages && docxPreviewStatus.finding_pages[findingId];
+    if (!Number.isInteger(page) || page < 0 || page >= docxPreviewStatus.page_count ||
+        !el("finding-row-" + findingId)) { return; }
+    activeFindingId = findingId;
+    docxWantPages = true;
+    updateDocxView();
+    var viewer = el("docx-page-view");
+    viewer.scrollTop = 0;
+    viewer.focus({ preventScroll: true });
+    viewer.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+    if (page !== docxPageIndex) { loadDocxPage(page); }
+  }
+
+  function showFindingInText(findingId, generation) {
+    if (generation !== activeGeneration || !reviewData) { return; }
+    var mark = el("finding-text-" + findingId);
+    if (!mark || !el("finding-row-" + findingId)) {
+      showInfo("This finding is no longer available. Load the current document review.");
+      return;
+    }
+    activeFindingId = findingId;
+    docxWantPages = false;
+    updateDocxView();
+    mark.focus({ preventScroll: true });
+    mark.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+  }
+
   function renderFindingsTable(data) {
     var tbody = el("findings-tbody");
     clearChildren(tbody);
@@ -627,11 +700,17 @@
     for (var i = 0; i < data.findings.length; i += 1) {
       var f = data.findings[i];
       var tr = document.createElement("tr");
+      tr.id = "finding-row-" + f.finding_id;
 
       var tdId = document.createElement("td");
       var codeId = document.createElement("code");
       codeId.textContent = f.finding_id;
       tdId.appendChild(codeId);
+      var activeLabel = document.createElement("span");
+      activeLabel.className = "finding-active-label";
+      activeLabel.textContent = " Active";
+      activeLabel.hidden = true;
+      tdId.appendChild(activeLabel);
       tr.appendChild(tdId);
 
       var tdSpan = document.createElement("td");
@@ -675,6 +754,38 @@
       tr.appendChild(tdMask);
 
       var tdTrace = document.createElement("td");
+      if (data.source_format === "pdf" || data.source_format === "docx") {
+        var jumpBtn = document.createElement("button");
+        jumpBtn.type = "button";
+        jumpBtn.className = "jump-to-page";
+        jumpBtn.textContent = "Jump to page";
+        jumpBtn.setAttribute("data-finding-id", f.finding_id);
+        jumpBtn.setAttribute("aria-label", "Jump to original page for finding " + f.finding_id);
+        jumpBtn.setAttribute("aria-controls", "docx-page-view");
+        jumpBtn.setAttribute("aria-describedby", "jump-page-reason-" + f.finding_id);
+        var jumpReason = document.createElement("span");
+        jumpReason.id = "jump-page-reason-" + f.finding_id;
+        jumpReason.className = "muted";
+        (function (findingId, generation) {
+          jumpBtn.addEventListener("click", function () { jumpFindingToPage(findingId, generation); });
+        })(f.finding_id, activeGeneration);
+        tdTrace.appendChild(jumpBtn);
+        tdTrace.appendChild(jumpReason);
+        tdTrace.appendChild(document.createTextNode(" "));
+      }
+      var showBtn = document.createElement("button");
+      showBtn.type = "button";
+      showBtn.className = "show-in-text";
+      showBtn.textContent = "Show in text";
+      showBtn.setAttribute("aria-label", "Show finding " + f.finding_id + " in text");
+      showBtn.setAttribute("aria-controls", "highlighted-preview");
+      (function (findingId, generation) {
+        showBtn.addEventListener("click", function () {
+          showFindingInText(findingId, generation);
+        });
+      })(f.finding_id, activeGeneration);
+      tdTrace.appendChild(showBtn);
+      tdTrace.appendChild(document.createTextNode(" "));
       var traceBtn = document.createElement("button");
       traceBtn.type = "button";
       traceBtn.textContent = "Inspect Trace";
@@ -688,6 +799,7 @@
 
       tbody.appendChild(tr);
     }
+    updateJumpPageButtons();
   }
 
   function updateConfirmGateState() {
@@ -1134,6 +1246,7 @@
       setupDocxPreview(data, gen);
       renderWarnings(data);
       renderFindingsTable(data);
+      updateActiveFinding();
       populateTraceScopeDropdown(data);
 
       el("btn-cancel-op").disabled = true;
