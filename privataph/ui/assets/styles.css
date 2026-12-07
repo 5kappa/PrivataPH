@@ -112,7 +112,9 @@ button:hover:not(:disabled) {
 button:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-input:focus-visible {
+input:focus-visible,
+#cy:focus-visible,
+.graph-appearance summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -541,6 +543,10 @@ mark.finding-active {
   gap: 10px;
 }
 
+.graph-viewport { position: relative; }
+.graph-zoom-controls { position: absolute; z-index: 10; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
+.graph-zoom-controls button { min-width: 32px; min-height: 32px; font-size: 18px; }
+
 #cy {
   width: 100%;
   height: 410px;
@@ -549,12 +555,46 @@ mark.finding-active {
   background: #fcfcfd;
 }
 
+.graph-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 8px;
+}
+
 .graph-legend {
   margin-top: 6px;
   display: flex;
   gap: 14px;
   flex-wrap: wrap;
 }
+
+.graph-opacity-control {
+  display: grid;
+  gap: 4px;
+  width: 220px;
+  max-width: 100%;
+}
+
+.graph-appearance { margin-bottom: 8px; }
+.graph-appearance summary { cursor: pointer; padding: 6px 0; }
+.graph-appearance-controls { display: flex; flex-wrap: wrap; gap: 12px 18px; padding: 8px 0; }
+
+.graph-opacity-control span { display: flex; justify-content: space-between; gap: 8px; }
+.graph-opacity-control input { width: 100%; margin: 0; }
+.graph-opacity-control output { font-variant-numeric: tabular-nums; }
+
+.graph-state-selector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.graph-state-selector select { font: inherit; }
+.graph-state-hint { margin: 6px 0; }
+#graph-state-details { overflow-wrap: anywhere; }
 
 .trace-selector-row {
   display: flex;

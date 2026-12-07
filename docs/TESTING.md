@@ -831,3 +831,262 @@ limits; collaborators do not need the archived files.
   not been proved. The original-content preview never relaxes coverage warnings
   or review/export gates. The old feasibility runner's 60-second limit does not
   replace the application's 30-second processing budget.
+
+## F3 graph controls first slice — 2026-12-07
+
+Environment: existing Windows CPython 3.13.18, pytest 9.2.0, pywebview 6.2.1,
+and bundled Cytoscape.js 3.35.0; dependencies and lock unchanged.
+
+`.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py`
+passed (`1 passed`, 5.79 s). The synthetic WebView2 check takes no screenshots.
+At native window sizes 1120×740 and 880×600 it checks transition hiding/restoring,
+unchanged state positions and identities, active trace preservation, viewport
+preservation across tabs, Fit view without trace reset, toolbar overflow and
+programmatic focus. It also checks stage mismatch, suppressed-diagram controls,
+recovery to a selected-pattern graph, and temporary profile cleanup.
+
+The export/bridge/UI companion checks passed separately (`8 passed, 2 deselected`,
+alongside the initial graph-test fixture failure) using
+`tests/test_phase3a_export.py tests/test_phase3b_bridge_and_ui.py -k 'not live_app and not foreground and not interactive_sigint'`.
+The graph test was corrected to use the actual finding ID and to wait for
+Cytoscape's deferred visibility update before asserting visibility.
+`git diff --check` passed. No full-suite run or visual readability assessment was
+performed for this slice. Label overlap, fitted text size and a complete manual
+keyboard walkthrough still require user verification; F3 remains incomplete.
+
+User visual review rejected the initial spacing: the PHILSYS_PCN graph became
+a narrow vertical column. The follow-up wraps state labels at 140 model pixels
+(without truncation), reduces spacingFactor from 1.4 to 1.05, and swaps layout
+axes for horizontal progression. It avoids the built-in rightward rotation,
+which produced non-finite positions for the initial hidden-tab graph in the
+automated check. The regression now verifies finite initial state positions
+and a fitted selected-pattern node/label bounding box wider than tall and
+occupying at least 65% of the canvas width at both supported sizes.
+
+After the correction,
+`.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py`
+passed (`4 passed`, 6.11 s), in the same environment. The existing combined-trace,
+visibility, viewport, suppression and cleanup checks also pass. These geometric
+assertions do not establish visual readability or eliminate edge-label overlap;
+user visual verification remains pending. No screenshots were captured.
+
+User review subsequently rejected the horizontal layout for underusing vertical
+space and requested the original breadth-first arrangement with a small spacing
+increase. The current layout restores top-to-bottom progression and unwrapped
+state labels, excludes labels from layout spacing, and sets spacingFactor to
+1.2 versus the original 1.05. Larger label fonts and graph controls remain.
+The previous horizontal-width assertion is superseded; the initial graph is
+checked for finite positions and nonzero fitted dimensions at both sizes.
+The same focused command above passed (`4 passed`, 6.38 s). Visual acceptance
+remains pending; fitting can offset the apparent benefit of increased spacing.
+
+The user accepted working with the restored layout, then reported state labels
+colliding with the next circle down. Labels now sit to the right of each node,
+vertically centred with an 8px model-space horizontal margin. The existing
+graph-control test passed (`1 passed`, 6.18 s); no screenshots or full-suite run.
+This verifies controls/trace regressions, not label clearance across the graph;
+visual acceptance of this small placement change remains pending.
+
+The next user-requested slice centres IDs inside 32px nodes and shows the full
+accepting tags and start/dead designations on demand. Hover sets the canvas's
+native tooltip and a text-only detail panel; click or a native state selector
+keeps details visible after pointer departure. Machine/stage changes clear
+details, and suppressed graphs disable the selector. Node roles and trace tags
+remain unchanged. Details use textContent rather than HTML.
+
+The focused command with `tests/test_graph_controls.py tests/test_phase3a_export.py`
+passed (`4 passed`, 6.75 s) in the same environment. Automated assertions cover
+ID-only node labels, preservation of every accepting tag in the combined view,
+hover/mouseout, click persistence, selector focus/change, unchanged graph and
+trace selection, and suppressed-graph detail clearing. Native tooltip rendering
+and manual keyboard navigation were not visually verified; no screenshots or
+full-suite run. User visual acceptance remains pending.
+
+At the user's request, Show transitions now starts unchecked. The graph-control
+test verifies initial hidden edges and the visible disclosure before enabling
+transitions and exercising the existing controls (`1 passed`, 6.56 s).
+
+### Diagram QoL slice 1: independent opacity — 2026-12-07
+
+The approved QoL plan replaces Show transitions with independent arrow and
+arrow-label opacity sliders (0–100%, initially 0%). Line opacity affects both
+lines and arrowheads; label opacity also scales its white background. Percentage
+outputs and explicit disclosures distinguish hidden arrows from hidden labels.
+The controls preserve viewport, layout and trace selection; values remain in
+the current DOM across machine changes, without browser-storage persistence.
+Suppressed diagrams disable both sliders.
+
+In the environment recorded above,
+`.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py`
+passed (`4 passed`, 9.47 s). At both supported native window sizes the UI check
+exercises 0/0, 25/0, 0/65, 35/70 and 100/100 percent combinations, verifies
+effective line/text/background opacity and percentage outputs, and compares
+state positions, state/edge IDs, active trace classes, trace index and viewport.
+Existing hover details, Fit view, machine/stage mismatch, suppression/recovery
+and profile cleanup checks also pass. No screenshots or full-suite run;
+visual and manual keyboard acceptance remain pending. Later QoL slices were
+not implemented in this change.
+
+### Additional vertical state gap control — 2026-12-07
+
+Before slice 2, the user requested more room for labels on short arrows.
+Vertical state gap (8–96 model pixels, initially 24) adjusts row separation from
+the original breadth-first positions. It accounts for the maximum node outer
+height, keeps x coordinates unchanged, applies on release and pauses playback
+without resetting its step. Zoom/pan are preserved and Fit view stays explicit.
+The value persists across machine switches in the DOM. Same-row edges and
+self-loops have no minimum-length guarantee; fitted on-screen gaps can shrink.
+
+The same focused graph/export command passed (`4 passed`, 6.18 s). The added
+assertions exercise 8, 48, 96 and 24px gaps, check minimum row clearance, unchanged
+x coordinates, edge identities, active classes, trace index and viewport, and
+verify that restoring 24px restores the exact original positions without drift.
+Suppression disables the new control. No screenshots or full-suite run;
+visual readability and manual keyboard verification remain pending.
+
+### Diagram QoL slice 2: selected-state transitions — 2026-12-07
+
+The user verified the opacity/gap controls and authorized slice 2. Clicking a
+state or using the existing state selector reveals its direct incoming and
+outgoing edges and complete grouped labels at full opacity. Other edges retain
+slider opacity. Incoming edges are blue/solid, outgoing purple/dashed, and
+self-loops teal/dotted. Amber trace color retains precedence. A status message
+reports incoming/outgoing counts and explicitly counts loops in both directions.
+Selection does not move states or change the trace step. Hover details remain.
+Empty-space click, clearing the selector or Escape in the graph card restores
+slider settings; the focusable diagram supports Escape after pointer selection.
+Machine/stage changes clear selection, and suppressed graphs retain their fallback.
+
+The focused command
+`.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py`
+passed (`4 passed`, 8.07 s) in the same environment. The UI test compares revealed
+edge IDs and labels against the exported combined machine, checks incoming,
+outgoing and self-loop classification/counts, effective opacity and trace-color
+priority, slider updates during selection, replacement through the selector,
+clearing by Escape and empty-space click without reapplying sliders, and stage
+reset. State positions, edge identities, active trace classes and trace index
+remain unchanged during selection. Existing window-size, viewport, gap,
+hover-details, suppression and cleanup checks also pass. Test-side tap calls
+return a boolean rather than serialize Cytoscape collections through the bridge.
+No screenshots or full-suite run; user visual/manual keyboard review of slice 2
+remains pending. Slices 3–4 were not implemented.
+
+Slice 2 visual follow-up: the user reported an invisible/faded arrowhead masking
+a purple selected arrowhead. Source inspection of the vendored renderer's
+`drawArrowhead` found a `destination-out` clearing pass for translucent arrowheads,
+including zero opacity. The application now sets target-arrow-shape to `none`
+at zero arrow opacity, restores `triangle` above zero, and draws selected
+incident edges at z-index 1 over unrelated edges at z-index 0. Selected edges
+keep full opacity and triangle arrowheads. No vendor code or color substitution
+was introduced; label transparency remains independent.
+
+The focused graph/export checks passed (`4 passed`, 8.10 s), including assertions
+for absent zero-opacity arrowheads, restored visible arrowheads, and selected
+edge drawing priority at zero and partial baseline opacity. Existing trace,
+selection, label and geometry assertions pass. This is source/style verification,
+not a rendered visual assertion; user visual recheck remains pending. No
+screenshots or full-suite run.
+
+### Diagram QoL slice 3: size and spacing — 2026-12-07
+
+The user verified the arrowhead-masking correction and authorized slice 3.
+Native collapsible Appearance controls now contain all seven sliders: the
+existing opacity/gap sliders, overall spacing (100–200%, initially 100%), state
+diameter (28–64 model px, initially 32), requested state-name size (8–20px,
+initially 12), and transition-label size (8–20px, initially 11). Fit view and
+state selection remain outside the collapsible section. Font metrics limit
+effective name size to fit the available circle width, with a visible applied
+value and explanation; the requested value is retained across machine switches.
+
+Size/font changes apply immediately. Overall spacing and vertical-gap changes
+apply on release, and size release readjusts separation for the new diameter.
+Position changes pause playback without resetting the step, preserve the
+viewport and selection, and transform the original breadth-first positions
+without accumulating drift. Overall spacing affects both axes, while vertical
+gap remains a separate minimum row-clearance control. No automatic fit occurs.
+All appearance inputs disable for suppressed diagrams; settings remain in
+memory and are reapplied when rendering a different machine or stage.
+
+The focused graph/export command passed (`4 passed`, 8.46 s) in the same
+environment. New checks exercise smallest/largest state sizes and fonts at
+both native window sizes, verify label-only bounding boxes fit inside nodes,
+numeric outputs, expansion on both axes, unchanged edge identities/trace
+selection/viewport, restoration without drift, selected-edge opacity, native
+Appearance focus/overflow, deferred spacing, playback pause, suppression and
+actual size/font reapplication across graph changes. Earlier graph-control and
+export assertions still pass. No screenshots, full-suite run or manual keyboard
+walkthrough. User visual review of slice 3 is pending; slice 4 is not implemented.
+
+### Diagram QoL slice 4: zoom and final integration — 2026-12-07
+
+After the user requested the final slice, +/− buttons were added inside the
+diagram's lower-right corner, above the Cytoscape canvas. They change zoom by
+1.25 and its reciprocal around the viewport centre, with native min/max zoom
+0.01 and 4. Buttons disable at their respective limits and when the diagram is
+suppressed, including after mouse-wheel zoom events. Fit view remains separate
+and preserves appearance settings, state selection and the trace step. Closing
+a document clears selected-state details, hover title and selected/active edge
+classes together with trace state; static machine data and appearance controls
+remain available without retaining document data in the graph.
+
+In the same environment, the final focused command was:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py tests/test_phase3b_bridge_and_ui.py -k 'not live_app and not interactive_launch and not interactive_sigint'
+```
+
+Result: `8 passed, 3 deselected`, 9.72 s. This includes all educational projection
+checks, offline wrapper/vendor assertions, bridge allowlist and architecture
+boundary checks, desktop-state inspection, and the screenshot-free WebView2
+graph integration test. The three excluded launch/self-test cases were not run.
+New assertions verify zoom-centre preservation, reciprocal zoom, min/max button
+states, hit testing and lower-right positioning at both window sizes, programmatic
+focus, whole-graph fitting, unchanged selection/trace/state positions, suppressed
+graph recovery and document-close clearing. Earlier opacity, masking workaround,
+direction/loop selection, size/font/spacing, persistence, stage mismatch and
+profile-cleanup assertions still pass. `git diff --check` passed.
+
+All four approved QoL slices are implemented. No screenshots, unfiltered full
+suite or manual keyboard walkthrough were run. Final user visual and manual
+keyboard acceptance remain pending; this does not establish collision-free
+arrows or readability of every label in a fully fitted combined graph.
+
+The user subsequently verified that all diagram QoL features work well, then
+requested the combined machine as the startup selection. The frontend now
+initializes COMBINED/minimized_dfa. The graph integration test verifies both
+selectors and the rendered machine ID at startup (`1 passed`, 7.95 s); the
+remaining graph-control assertions also pass. No screenshots or full-suite run.
+
+### Trace-step arrow and label visibility — 2026-12-07
+
+The user requested graph arrows and labels for bounded runtime trace steps,
+including when opacity sliders are zero. Active recorded edges now override
+baseline opacity, arrowhead shape and label opacity/background at z-index 2,
+above selected-state edges at 1 and baseline edges at 0. Every step refreshes
+visibility so previous edges return to the selected-state/slider policy. The
+original grouped label and machine/stage guard remain; edge-less controller
+events reveal no arrow. Hidden-content disclosures explain the trace exception.
+
+The final focused graph/export/bridge command recorded for slice 4 passed
+(`8 passed, 3 deselected`, 9.05 s) in the same environment. Added assertions
+walk every event in the synthetic TIN finding trace with both opacity sliders
+at zero, compare each active edge ID and full label with the actual engine
+trace/projection, check opacity/shape/drawing priority, and ensure all other
+edges return to zero while positions, zoom and pan remain unchanged. Edge-less
+events have no active arrow. Updated selection and slider checks verify the
+trace override alongside incoming/outgoing/loop selection; existing mismatch,
+size/spacing, reset, zoom, startup selection and cleanup checks pass.
+No screenshots or full-suite run. User visual acceptance of this follow-up
+remains pending.
+
+### Diagram QoL functional acceptance — 2026-12-07
+
+The user reported that all diagram QoL features work well, and subsequently
+verified the trace-step arrow/label reveal before requesting commit and push.
+This is user functional/visual acceptance of the implemented controls, including
+the additional visibility fixes and combined-machine startup default. Earlier
+slice-specific pending-visual notes are superseded by this acceptance. A separate
+manual keyboard/screen-reader walkthrough and the unfiltered full suite remain
+unrecorded for this change. No agent screenshots were captured. Existing limits
+remain: long chains are vertically oriented in breadth-first layout and full-fit
+views do not guarantee readable labels or collision-free edges everywhere.

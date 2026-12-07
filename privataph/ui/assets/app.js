@@ -2,6 +2,7 @@
   "use strict";
 
   var cyInstance = null;
+  var graphNeedsFit = false;
   var pollTimer = null;
   var pollVersion = 0;
   var exportPending = false;
@@ -12,7 +13,7 @@
   var automatonData = null;
   var traceData = null;
   var traceStepIndex = 0;
-  var selectedPatternId = "PHILSYS_PCN";
+  var selectedPatternId = "COMBINED";
   var selectedStage = "minimized_dfa";
   var catalogSummaryData = null;
   var docxPreviewGeneration = 0;
@@ -148,8 +149,158 @@
     el("panel-automata").hidden = isReview;
     if (!isReview && cyInstance) {
       cyInstance.resize();
-      cyInstance.fit(undefined, 20);
+      if (graphNeedsFit) { fitGraphView(); }
     }
+  }
+
+  function fitGraphView() {
+    if (!cyInstance) { return; }
+    cyInstance.resize();
+    cyInstance.fit(undefined, 20);
+    graphNeedsFit = false;
+  }
+
+  function updateGraphZoomControls() {
+    el("btn-graph-zoom-in").disabled = !cyInstance || cyInstance.zoom() >= cyInstance.maxZoom();
+    el("btn-graph-zoom-out").disabled = !cyInstance || cyInstance.zoom() <= cyInstance.minZoom();
+  }
+
+  function zoomGraph(factor) {
+    if (!cyInstance) { return; }
+    var level = Math.max(cyInstance.minZoom(), Math.min(cyInstance.maxZoom(), cyInstance.zoom() * factor));
+    cyInstance.zoom({ level: level, renderedPosition: { x: cyInstance.width() / 2, y: cyInstance.height() / 2 } });
+  }
+
+  function updateGraphControls() {
+    var available = cyInstance !== null;
+    updateGraphZoomControls();
+    var arrowOpacity = Number(el("range-arrow-opacity").value) / 100;
+    var labelOpacity = Number(el("range-arrow-label-opacity").value) / 100;
+    el("range-arrow-opacity").disabled = !available;
+    el("range-arrow-label-opacity").disabled = !available;
+    el("range-state-gap").disabled = !available;
+    ["range-state-spacing", "range-state-size", "range-state-name-size", "range-transition-label-size"].forEach(function (id) {
+      el(id).disabled = !available;
+    });
+    setText("arrow-opacity-value", el("range-arrow-opacity").value + "%");
+    setText("arrow-label-opacity-value", el("range-arrow-label-opacity").value + "%");
+    el("btn-graph-fit").disabled = !available;
+    el("select-graph-state").disabled = !available;
+    var hiddenParts = [];
+    var selectedStateId = el("select-graph-state").value;
+    var hasTraceEdge = available && cyInstance.edges(".active-edge").length > 0;
+    var scope = selectedStateId || hasTraceEdge ? "Unrelated " : "";
+    if (arrowOpacity === 0) { hiddenParts.push(scope + "arrows hidden"); }
+    if (labelOpacity === 0) { hiddenParts.push(scope + "arrow labels hidden"); }
+    if (hasTraceEdge && hiddenParts.length) { hiddenParts.push("Current trace arrow and label are fully visible"); }
+    setText("graph-transitions-hidden", hiddenParts.join(". "));
+    el("graph-transitions-hidden").hidden = !available || !hiddenParts.length;
+    el("graph-selection-status").hidden = true;
+    el("graph-selection-legend").hidden = true;
+    if (!available) { el("graph-name-size-limit").hidden = true; }
+    setText("graph-selection-status", "");
+    if (available) {
+      var edges = cyInstance.edges();
+      edges.removeClass("incoming-edge outgoing-edge loop-edge");
+      edges.style({
+        "line-opacity": arrowOpacity,
+        // Cytoscape clears beneath translucent arrowheads, even at zero opacity.
+        "target-arrow-shape": arrowOpacity === 0 ? "none" : "triangle",
+        "z-index": 0,
+        "text-opacity": labelOpacity,
+        "text-background-opacity": 0.9 * labelOpacity
+      });
+      var selected = cyInstance.getElementById(selectedStateId);
+      if (selected.length) {
+        var incoming = selected.incomers("edge");
+        var outgoing = selected.outgoers("edge");
+        var loops = incoming.intersection(outgoing);
+        incoming.difference(loops).addClass("incoming-edge");
+        outgoing.difference(loops).addClass("outgoing-edge");
+        loops.addClass("loop-edge");
+        incoming.union(outgoing).style({
+          "line-opacity": 1,
+          "target-arrow-shape": "triangle",
+          "z-index": 1,
+          "text-opacity": 1,
+          "text-background-opacity": 0.9
+        });
+        setText("graph-selection-status", selectedStateId + " selected: " + incoming.length +
+          " incoming, " + outgoing.length + " outgoing; " + loops.length +
+          " self-loops (counted in both). Connected arrows and labels are fully visible; others follow the sliders" +
+          (hasTraceEdge ? ", except the current trace transition." : "."));
+        el("graph-selection-status").hidden = false;
+        el("graph-selection-legend").hidden = false;
+      }
+      cyInstance.edges(".active-edge").style({
+        "line-opacity": 1,
+        "target-arrow-shape": "triangle",
+        "z-index": 2,
+        "text-opacity": 1,
+        "text-background-opacity": 0.9
+      });
+    }
+  }
+
+  function selectGraphState(stateId) {
+    el("select-graph-state").value = stateId;
+    showGraphStateDetails(stateId);
+    updateGraphControls();
+  }
+
+  function applyGraphSizes() {
+    if (!cyInstance) { return; }
+    var nodes = cyInstance.nodes();
+    if (!nodes.length) { return; }
+    var size = Number(el("range-state-size").value);
+    var requestedFont = Number(el("range-state-name-size").value);
+    var context = document.createElement("canvas").getContext("2d");
+    context.font = requestedFont + "px " + nodes.first().style("font-family");
+    var labelWidth = nodes.reduce(function (width, node) {
+      return Math.max(width, context.measureText(node.data("label")).width);
+    }, 1);
+    var fontSize = Math.max(8, Math.min(requestedFont, Math.floor(requestedFont * (size - 8) / labelWidth), size - 8));
+    nodes.style({ "width": size, "height": size, "font-size": fontSize });
+    cyInstance.edges().style("font-size", Number(el("range-transition-label-size").value));
+    setText("state-size-value", size + " px");
+    setText("state-name-size-value", fontSize + " px");
+    setText("transition-label-size-value", el("range-transition-label-size").value + " px");
+    setText("graph-name-size-limit", requestedFont === fontSize ? "" :
+      "Requested " + requestedFont + " px; limited to " + fontSize + " px to fit state IDs inside the circles.");
+    el("graph-name-size-limit").hidden = requestedFont === fontSize;
+  }
+
+  function applyGraphStateGap() {
+    if (!cyInstance) { return; }
+    var nodes = cyInstance.nodes();
+    var rows = nodes.map(function (node) { return node.scratch("baseGraphPosition").y; }).sort(function (a, b) { return a - b; });
+    var rowDistance = Infinity;
+    for (var i = 1; i < rows.length; i += 1) {
+      var distance = rows[i] - rows[i - 1];
+      if (distance > 0.01) { rowDistance = Math.min(rowDistance, distance); }
+    }
+    var nodeHeight = nodes.reduce(function (height, node) { return Math.max(height, node.outerHeight()); }, 0);
+    var scale = Number.isFinite(rowDistance) ? (nodeHeight + Number(el("range-state-gap").value)) / rowDistance : 1;
+    var spacing = Number(el("range-state-spacing").value) / 100;
+    var xs = nodes.map(function (node) { return node.scratch("baseGraphPosition").x; });
+    var centreX = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2;
+    var baseHeight = nodes.reduce(function (height, node) { return Math.max(height, node.scratch("baseGraphPosition").height); }, 1);
+    var horizontalScale = spacing * nodeHeight / baseHeight;
+    // Always use the original layout so repeated adjustments do not accumulate drift.
+    nodes.positions(function (node) {
+      var base = node.scratch("baseGraphPosition");
+      return {
+        x: base.x + (base.x - centreX) * (horizontalScale - 1),
+        y: rows[0] + (base.y - rows[0]) * scale * spacing
+      };
+    });
+  }
+
+  function showGraphStateDetails(stateId) {
+    var node = cyInstance && cyInstance.getElementById(stateId);
+    var details = node && node.length ? node.data("details") : "";
+    setText("graph-state-details", details);
+    el("graph-state-details").hidden = !details;
   }
 
   function stopPolling() {
@@ -254,6 +405,8 @@
     if (cyInstance) {
       cyInstance.elements().removeClass("active-node active-edge");
     }
+    el("cy").removeAttribute("title");
+    selectGraphState("");
   }
 
   function appendDocxUnit(container, unit, node, layout) {
@@ -961,6 +1114,7 @@
         cyInstance.getElementById(ev.edge_id).addClass("active-edge");
       }
     }
+    updateGraphControls();
 
     var items = el("trace-list").children;
     for (var i = 0; i < items.length; i += 1) {
@@ -991,6 +1145,14 @@
 
   function renderAutomatonView(data) {
     automatonData = data;
+    clearChildren(el("select-graph-state"));
+    var statePlaceholder = document.createElement("option");
+    statePlaceholder.value = "";
+    statePlaceholder.textContent = "Choose a state";
+    el("select-graph-state").appendChild(statePlaceholder);
+    setText("graph-state-details", "");
+    el("graph-state-details").hidden = true;
+    el("cy").removeAttribute("title");
     var view = data.view;
     var psum = data.pipeline_summary;
 
@@ -1039,6 +1201,7 @@
       suppressedNotice.hidden = false;
       window.__PRIVATAPH_STATE__.nodeCount = 0;
       window.__PRIVATAPH_STATE__.edgeCount = 0;
+      graphNeedsFit = false;
     } else {
       suppressedNotice.hidden = true;
       cyContainer.style.display = "block";
@@ -1054,19 +1217,25 @@
           role = "start";
         }
         var label = "s" + String(node.state_id);
+        var details = label;
         if (node.is_start) {
-          label += " (start)";
+          details += " (start)";
         }
         if (node.is_dead) {
-          label += " (dead)";
+          details += " (dead)";
         }
         if (node.accepting_tags.length) {
-          label += " [" + node.accepting_tags.join(",") + "]";
+          details += " — Accepting formats: " + node.accepting_tags.join(", ");
         }
+        var stateOption = document.createElement("option");
+        stateOption.value = node.id;
+        stateOption.textContent = label;
+        el("select-graph-state").appendChild(stateOption);
         elements.push({
           data: {
             id: node.id,
             label: label,
+            details: details,
             role: role
           }
         });
@@ -1090,6 +1259,8 @@
         elements: elements,
         userPanningEnabled: true,
         userZoomingEnabled: true,
+        minZoom: 0.01,
+        maxZoom: 4,
         autoungrabify: true,
         style: [
           {
@@ -1100,11 +1271,11 @@
               "border-width": 2,
               "label": "data(label)",
               "color": "#1f2328",
-              "font-size": 9,
-              "text-valign": "bottom",
-              "text-margin-y": 4,
-              "width": 24,
-              "height": 24
+              "font-size": 12,
+              "text-valign": "center",
+              "text-halign": "center",
+              "width": 32,
+              "height": 32
             }
           },
           {
@@ -1133,15 +1304,29 @@
             style: {
               "width": 1.5,
               "line-color": "#8c959f",
+              "line-opacity": 0,
               "target-arrow-color": "#8c959f",
               "target-arrow-shape": "triangle",
               "curve-style": "bezier",
               "label": "data(label)",
-              "font-size": 8,
+              "font-size": 11,
               "text-background-color": "#ffffff",
-              "text-background-opacity": 0.9,
+              "text-opacity": 0,
+              "text-background-opacity": 0,
               "text-background-padding": "1px"
             }
+          },
+          {
+            selector: "edge.incoming-edge",
+            style: { "line-color": "#0969da", "target-arrow-color": "#0969da" }
+          },
+          {
+            selector: "edge.outgoing-edge",
+            style: { "line-color": "#8250df", "target-arrow-color": "#8250df", "line-style": "dashed" }
+          },
+          {
+            selector: "edge.loop-edge",
+            style: { "line-color": "#16767d", "target-arrow-color": "#16767d", "line-style": "dotted" }
           },
           {
             selector: "node.active-node",
@@ -1164,14 +1349,40 @@
           name: "breadthfirst",
           directed: true,
           padding: 18,
-          spacingFactor: 1.05
+          avoidOverlap: true,
+          nodeDimensionsIncludeLabels: false,
+          spacingFactor: 1.2
+        }
+      });
+      cyInstance.nodes().forEach(function (node) {
+        node.scratch("baseGraphPosition", { x: node.position("x"), y: node.position("y"), height: node.outerHeight() });
+      });
+      applyGraphSizes();
+      applyGraphStateGap();
+      cyInstance.on("zoom", updateGraphZoomControls);
+      cyInstance.on("mouseover", "node", function (event) {
+        cyContainer.title = event.target.data("details");
+        showGraphStateDetails(event.target.id());
+      });
+      cyInstance.on("mouseout", "node", function () {
+        cyContainer.removeAttribute("title");
+        showGraphStateDetails(el("select-graph-state").value);
+      });
+      cyInstance.on("tap", function (event) {
+        if (event.target === cyInstance || event.target.isNode()) {
+          cyContainer.focus({ preventScroll: true });
+          selectGraphState(event.target === cyInstance ? "" : event.target.id());
         }
       });
       var bb = cyInstance.elements().boundingBox();
       window.__PRIVATAPH_STATE__.nodeCount = cyInstance.nodes().length;
       window.__PRIVATAPH_STATE__.edgeCount = cyInstance.edges().length;
       window.__PRIVATAPH_STATE__.bbox = { w: Math.round(bb.w), h: Math.round(bb.h) };
+      // Graphs created in the hidden tab need their first fit after becoming visible.
+      graphNeedsFit = true;
+      if (!el("panel-automata").hidden) { fitGraphView(); }
     }
+    updateGraphControls();
 
     var ttable = view.transition_table;
     setText(
@@ -1577,6 +1788,37 @@
   el("select-pattern").addEventListener("change", function () {
     selectedPatternId = el("select-pattern").value;
     loadAutomatonView(selectedPatternId, selectedStage);
+  });
+
+  el("range-arrow-opacity").addEventListener("input", updateGraphControls);
+  el("range-arrow-label-opacity").addEventListener("input", updateGraphControls);
+  el("range-state-gap").addEventListener("input", function () {
+    setText("state-gap-value", this.value + " px");
+  });
+  el("range-state-gap").addEventListener("change", function () {
+    stopTracePlayback();
+    applyGraphStateGap();
+  });
+  el("range-state-spacing").addEventListener("input", function () {
+    setText("state-spacing-value", this.value + "%");
+  });
+  ["range-state-spacing", "range-state-size"].forEach(function (id) {
+    el(id).addEventListener("change", function () {
+      stopTracePlayback();
+      applyGraphStateGap();
+    });
+  });
+  ["range-state-size", "range-state-name-size", "range-transition-label-size"].forEach(function (id) {
+    el(id).addEventListener("input", applyGraphSizes);
+  });
+  el("btn-graph-fit").addEventListener("click", fitGraphView);
+  el("btn-graph-zoom-in").addEventListener("click", function () { zoomGraph(1.25); });
+  el("btn-graph-zoom-out").addEventListener("click", function () { zoomGraph(1 / 1.25); });
+  el("select-graph-state").addEventListener("change", function () {
+    selectGraphState(this.value);
+  });
+  el("automaton-graph-card").addEventListener("keydown", function (event) {
+    if (event.key === "Escape") { selectGraphState(""); }
   });
 
   el("select-stage").addEventListener("change", function () {
