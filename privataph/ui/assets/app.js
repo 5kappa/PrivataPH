@@ -274,11 +274,15 @@
     var size = Number(el("range-state-size").value);
     var requestedFont = Number(el("range-state-name-size").value);
     var context = document.createElement("canvas").getContext("2d");
-    context.font = requestedFont + "px " + nodes.first().style("font-family");
-    var labelWidth = nodes.reduce(function (width, node) {
-      return Math.max(width, context.measureText(node.data("label")).width);
-    }, 1);
-    var fontSize = Math.max(8, Math.min(requestedFont, Math.floor(requestedFont * (size - 8) / labelWidth), size - 8));
+    var fontSize = Math.max(8, Math.min(requestedFont, size - 8));
+    while (fontSize > 8) {
+      context.font = fontSize + "px " + nodes.first().style("font-family");
+      var labelWidth = nodes.reduce(function (width, node) {
+        return Math.max(width, context.measureText(node.data("label")).width);
+      }, 1);
+      if (labelWidth <= size - 8) { break; }
+      fontSize -= 1;
+    }
     nodes.style({ "width": size, "height": size, "font-size": fontSize });
     cyInstance.edges().style("font-size", Number(el("range-transition-label-size").value));
     setText("state-size-value", size + " px");
@@ -411,14 +415,8 @@
     traceScope.appendChild(docOpt);
     traceScope.disabled = true;
 
-    setText("trace-machine-badge", "No active trace");
-    setText("trace-counts", "0 / 0 events");
-    setText("trace-step-label", "-");
-    setText("trace-ctrl", "-");
-    setText("trace-buf-len", "-");
-    setText("trace-transition", "-");
-    setText("trace-action", "-");
-    setText("trace-tags", "-");
+    setText("trace-counts", "0 events");
+    clearTraceDetails();
     clearChildren(el("trace-list"));
     el("trace-mismatch-notice").hidden = true;
     el("btn-trace-prev").disabled = true;
@@ -1158,11 +1156,10 @@
     traceData = tData;
     traceStepIndex = 0;
 
-    setText("trace-machine-badge", tData.machine_id + " / " + tData.stage);
     setText(
       "trace-counts",
-      String(tData.shown_count) + " / " + String(tData.total_count) + " events" +
-        (tData.truncated ? " (TRUNCATED)" : "")
+      (tData.truncated ? "Showing " + String(tData.shown_count) + " of " : "") +
+        String(tData.total_count) + (tData.total_count === 1 ? " event" : " events")
     );
 
     var list = el("trace-list");
@@ -1182,22 +1179,27 @@
       var whitespace = { " ": "Space", "\t": "Tab", "\n": "Line break", "\r": "Carriage return", "\u00a0": "NBSP" };
       return whitespace[character] || character;
     }
+    var actions = { HOLD: "Hold", REMEMBER_ACCEPT: "Remember acceptance", FLUSH_LITERAL: "Output literal",
+      EMIT_MASK: "Mask match", REPROCESS_SUFFIX: "Reprocess suffix" };
     for (var i = 0; i < tData.events.length; i += 1) {
       var ev = tData.events[i];
       var li = document.createElement("li");
-      var summary = "#" + String(ev.step_index) + " [" + ev.controller_state_before + "->" + ev.controller_state_after + "] s" +
-        String(ev.from_state) + "->s" + String(ev.to_state) + " (" + ev.symbol_class_label + ") " + ev.action;
-      var row = document.createElement("div");
+      var row = document.createElement("button");
+      row.type = "button";
       row.className = "trace-event-row";
+      var number = document.createElement("span");
+      number.className = "trace-event-number";
+      number.textContent = String(i + 1);
       var description = document.createElement("span");
-      description.className = "trace-event-summary";
-      description.textContent = summary;
+      description.className = "trace-event-action";
+      description.textContent = (actions[ev.action] || ev.action) + (ev.finding_id ? " (" + ev.finding_id + ")" : "");
       var consumed = document.createElement("code");
       consumed.className = "trace-consumed-character";
       consumed.textContent = consumedCharacter(ev);
-      consumed.setAttribute("aria-label", "Consumed: " + consumed.textContent);
-      row.appendChild(description);
+      consumed.setAttribute("aria-label", consumed.textContent === "—" ? "No new input consumed" : "Input: " + consumed.textContent);
+      row.appendChild(number);
       row.appendChild(consumed);
+      row.appendChild(description);
       li.appendChild(row);
       (function (idx) {
         li.addEventListener("click", function () {
@@ -1213,6 +1215,7 @@
     if (tData.events.length > 0) {
       renderTraceStep(0);
     } else {
+      clearTraceDetails();
       if (cyInstance) { cyInstance.elements().removeClass("active-node active-edge"); }
       updateTraceStateDimming();
       updateGraphControls();
@@ -1257,6 +1260,12 @@
     }).addClass("trace-dimmed-state");
   }
 
+  function clearTraceDetails() {
+    ["trace-ctrl", "trace-buf-len", "trace-transition", "trace-symbol", "trace-tags", "trace-location"].forEach(function (id) {
+      setText(id, "—");
+    });
+  }
+
   function renderTraceStep(index) {
     if (!traceData || !traceData.events.length) {
       return;
@@ -1266,16 +1275,12 @@
     traceStepIndex = clamped;
     var ev = events[clamped];
 
-    setText(
-      "trace-step-label",
-      String(clamped + 1) + " / " + String(events.length) +
-        " (" + ev.unit_id + " pos " + String(ev.position) + ")"
-    );
-    setText("trace-ctrl", ev.controller_state_before + " -> " + ev.controller_state_after);
+    setText("trace-ctrl", ev.controller_state_before + " → " + ev.controller_state_after);
     setText("trace-buf-len", String(ev.buffer_length));
-    setText("trace-transition", "s" + String(ev.from_state) + " -> s" + String(ev.to_state) + " [" + ev.symbol_class_label + "]");
-    setText("trace-action", ev.action + (ev.finding_id ? " (" + ev.finding_id + ")" : ""));
-    setText("trace-tags", ev.accepting_tags.length ? ev.accepting_tags.join(", ") : "(none)");
+    setText("trace-transition", "s" + String(ev.from_state) + " → s" + String(ev.to_state));
+    setText("trace-symbol", ev.symbol_class_label);
+    setText("trace-tags", ev.accepting_tags.length ? ev.accepting_tags.join(", ") : "None");
+    setText("trace-location", ev.unit_id + " · offset " + String(ev.position));
 
     if (cyInstance && automatonData && automatonData.machine_id === traceData.machine_id && automatonData.stage === traceData.stage) {
       cyInstance.elements().removeClass("active-node active-edge");
@@ -1290,7 +1295,16 @@
     var items = el("trace-list").children;
     for (var i = 0; i < items.length; i += 1) {
       items[i].classList.toggle("active-step", i === clamped);
+      var button = items[i].querySelector("button");
+      if (i === clamped) { button.setAttribute("aria-current", "step"); }
+      else { button.removeAttribute("aria-current"); }
     }
+    var scroller = el("trace-list-scroll");
+    var bounds = scroller.getBoundingClientRect();
+    var selectedBounds = items[clamped].getBoundingClientRect();
+    var top = bounds.top + scroller.querySelector(".trace-list-heading").offsetHeight;
+    if (selectedBounds.top < top) { scroller.scrollTop -= top - selectedBounds.top; }
+    else if (selectedBounds.bottom > bounds.bottom) { scroller.scrollTop += selectedBounds.bottom - bounds.bottom; }
 
     el("btn-trace-prev").disabled = clamped === 0;
     el("btn-trace-next").disabled = clamped >= events.length - 1;
@@ -1383,8 +1397,8 @@
     setText("graph-title", data.pattern_id.replace(/_/g, " ") + " - " + automatonStages[data.stage].label);
     setText(
       "graph-counts",
-      "nodes " + String(view.shown_node_count) + "/" + String(view.total_node_count) +
-        ", edges " + String(view.shown_edge_count) + "/" + String(view.total_edge_count)
+      String(view.shown_node_count) + "/" + String(view.total_node_count) +
+        " nodes, " + String(view.shown_edge_count) + "/" + String(view.total_edge_count) + " edges"
     );
 
     renderAutomatonReference(data);
@@ -1465,6 +1479,10 @@
         maxZoom: 4,
         autoungrabify: false,
         style: [
+          {
+            selector: "node, edge",
+            style: { "font-family": 'Allo, "Segoe UI", "Segoe UI Symbol", sans-serif' }
+          },
           {
             selector: "node",
             style: {
@@ -1606,8 +1624,8 @@
     var ttable = view.transition_table;
     setText(
       "table-counts",
-      "rows " + String(ttable.shown_count) + " / " + String(ttable.total_count) +
-        (ttable.truncated ? " (TRUNCATED)" : "")
+      "Showing " + String(ttable.shown_count) + " of " + String(ttable.total_count) + " rows" +
+        (ttable.truncated ? " (maximum " + String(ttable.shown_count) + " displayed)." : ".")
     );
     var tbody = el("transition-tbody");
     clearChildren(tbody);
@@ -1648,18 +1666,14 @@
       window.__PRIVATAPH_STATE__.reviewLoaded = true;
       window.__PRIVATAPH_STATE__.findingCount = data.findings.length;
 
-      var sourceMetaText = data.source_format.toUpperCase() +
-        " (" + data.adapter_name + " v" + data.adapter_version + ") — " +
-        String(data.summary.unit_count) + " unit(s)";
+      var sourceMetaText = String(data.summary.unit_count) + " unit(s)";
       if (data.source_format === "pdf") {
         sourceMetaText =
-          "PDF (" + data.adapter_name + " v" + data.adapter_version + ") — " +
           String(data.summary.page_count || 0) + " page(s), " +
           String(data.summary.unit_count) + " unit(s), " +
           String(data.summary.soft_join_count || 0) + " visual wrap(s)";
       } else if (data.source_format === "docx") {
         sourceMetaText =
-          "DOCX (" + data.adapter_name + " v" + data.adapter_version + ") — " +
           String(data.summary.unit_count) + " unit(s), " +
           String(data.summary.table_cell_count || 0) + " table cell(s), " +
           String(data.summary.relationship_count || 0) + " adjacent-label link(s)";

@@ -283,8 +283,7 @@ red links/focus/native slider accents, stronger neutral interactive outlines,
 and explicit disabled colors without whole-button opacity. Existing semantic
 information, warning, success, finding-highlight and graph direction/trace colors
 are preserved; local errors reuse the existing dark-crimson text. Layout, control
-behavior, core algorithms and session/export safety are unchanged. Atkinson fonts
-remain documented but are not installed or applied by this color-only pass.
+behavior, core algorithms and session/export safety are unchanged.
 
 Verification: all eight palette tokens match DESIGN.md. Measured sRGB contrast is
 5.36:1 white-on-accent, 7.24:1 white-on-hover, 4.66:1 accent-on-selection,
@@ -298,26 +297,12 @@ trace, finding navigation, review/export gates and cleanup cases remain intact.
 No screenshots or autonomous application visual inspection. User visual acceptance,
 full-suite and screen-reader verification remain pending.
 
-**Atkinson typography implementation (2026-12-07):** Applied Atkinson Hyperlegible
-Next at actual variable weight 700 to headings and existing semantic emphasis;
-body/control text uses original Atkinson Hyperlegible Regular at weight 400,
-without synthesized semibold. Technical monospace and Noto Sans document-export
-fonts, type sizes, layout, colors, diagram behavior and safety gates are retained.
-Fonts and both licenses are bundled locally with pinned provenance/checksums;
-the direct-HTML builder embeds their bytes without a font server or runtime
-external font requests. Both files cover the Latin checks but lack epsilon and
-right-arrow; the documented system fallback remains, with Segoe UI coverage
-verified on the development Windows installation.
-
-Verification: `41 passed` (38.46 s) across UI-font embedding/license/coverage,
-graph controls, original-page viewer, structural DOCX previews, export worker and
-TXT/PDF/DOCX pipelines. WebView2 assertions wait for both actual font faces to
-load and check heading/body/control family/weight plus retained monospace text.
-The type detector reports four existing Consolas references outside its structured
-font tokens; these are explained by DESIGN.md's explicit technical-font retention,
-not replacements to make during this pass. No new dependency or font-package
-installation, no screenshots, no autonomous application visual inspection.
-Full-suite, user visual acceptance and assistive-technology checks remain pending.
+**Interface typography (2026-12-08):** Allo supplies headings at weight 700,
+body and controls at 400, and graph labels, with roundness fixed at `ROND=0`.
+Technical monospace styles and Noto Sans document-export fonts are retained.
+The font and license are bundled locally for offline rendering. See
+[DESIGN.md](DESIGN.md#typography) for the current rules and
+[TESTING.md](TESTING.md#allo-interface-typography--2026-12-08) for verification.
 
 **Spacing/alignment refinement (2026-12-08):** Applied the shared spacing roles
 recorded in [DESIGN.md](DESIGN.md): 8px controls, 16px related groups and 24px

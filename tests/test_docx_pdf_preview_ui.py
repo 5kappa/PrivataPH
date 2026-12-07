@@ -283,6 +283,14 @@ def _run_viewer_check(source):
             # Do not click Original pages: loading must start and persist automatically,
             # including when the user chooses Extracted text while conversion runs.
             before_navigation = service.get_review(service._generation)
+            summary = before_navigation["summary"]
+            if is_pdf:
+                expected_meta = (f"{summary.get('page_count', 0)} page(s), {summary['unit_count']} unit(s), "
+                                 f"{summary.get('soft_join_count', 0)} visual wrap(s)")
+            else:
+                expected_meta = (f"{summary['unit_count']} unit(s), {summary.get('table_cell_count', 0)} table cell(s), "
+                                 f"{summary.get('relationship_count', 0)} adjacent-label link(s)")
+            assert window.evaluate_js("document.getElementById('review-source-meta').textContent") == expected_meta
             window.evaluate_js("document.querySelector('.show-in-text').click()")
             assert window.evaluate_js("document.activeElement === document.querySelector('mark.finding-active') && !document.getElementById('highlighted-preview').hidden")
             assert service.get_review(service._generation) == before_navigation

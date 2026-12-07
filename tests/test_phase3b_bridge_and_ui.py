@@ -131,8 +131,8 @@ def test_direct_html_is_100_percent_offline_and_vendor_licenses_recorded() -> No
     assert "http://" not in wrapper_only
     assert "https://" not in wrapper_only
     font_urls = re.findall(r"url\(([^)]+)\)", wrapper_only)
-    assert len(font_urls) == 2
-    assert all(value.startswith('"data:font/ttf;base64,') for value in font_urls)
+    assert len(font_urls) == 1
+    assert all(value.startswith('"data:font/woff2;base64,') for value in font_urls)
 
     assets_doc = ASSETS_MD.read_text(encoding="utf-8")
     assert "Cytoscape.js" in assets_doc

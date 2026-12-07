@@ -17,11 +17,13 @@ spacing:
   panel-inset: "24px"
 typography:
   heading:
-    fontFamily: "Atkinson Hyperlegible Next"
+    fontFamily: "Allo"
     fontWeight: 700
+    fontVariationSettings: '"ROND" 0'
   body:
-    fontFamily: "Atkinson Hyperlegible"
+    fontFamily: "Allo"
     fontWeight: 400
+    fontVariationSettings: '"ROND" 0'
 ---
 
 # PrivataPH Visual Design
@@ -33,9 +35,10 @@ and restrained warm-red highlights. The interface should feel clear and composed
 with color helping users identify actions and selection without competing with
 sensitive document content or formal evidence.
 
-Recorded 2026-12-07. The palette is implemented in the shared stylesheet for
-Review and Automata. The selected typography is implemented through locally
-bundled fonts. User visual verification remains pending for both palette and type.
+Recorded 2026-12-07; typography selection updated 2026-12-08. The palette is
+implemented in the shared stylesheet for Review and Automata. Allo is the selected
+typography, implemented through a locally bundled variable font. User visual
+verification remains pending for the palette and the new typography.
 The hexadecimal colors are screen-color choices, not official Pantone matches.
 No specific Pantone swatch has been selected.
 
@@ -81,46 +84,47 @@ designing its state.
 
 ## Typography
 
-The selected interface pairing is Atkinson Hyperlegible Next Bold with
-Atkinson Hyperlegible (the original proportional family, not Mono).
+The selected interface family is [Allo](https://allo.joshpuckett.me/), using Bold
+for headings and Regular for body text and controls. Set its roundness axis
+(`ROND`) to `0` in both roles. Implemented as of 2026-12-08.
 
 | Role | Family | Weight | Application |
 | --- | --- | --- | --- |
-| Headings | Atkinson Hyperlegible Next | 700 (Bold) | Main introduction, section headings and subheadings |
-| Body and controls | Atkinson Hyperlegible | 400 (Regular) | Body text, explanations, buttons, tabs, selectors and labels |
+| Headings | Allo | 700 (Bold) | Main introduction, section headings and subheadings |
+| Body and controls | Allo | 400 (Regular) | Body text, explanations, buttons, tabs, selectors and labels |
 
-Use the actual bold face for headings rather than synthesizing bold from a
-regular font. The bundled Next variable font is selected at weight 700; existing
-semantic emphasis (`strong`/`b`) also uses this real bold face. Body and control
-labels use the original regular family at weight 400, without synthetic semibold. Keep headings charcoal and supporting copy in the warm secondary
+Select weight 700 from Allo's variable font for headings and existing semantic
+emphasis (`strong`/`b`), rather than synthesizing bold. Body and control labels
+use weight 400, without synthetic semibold. Apply `font-variation-settings:
+"ROND" 0` explicitly to both roles so neither inherits a different roundness.
+Keep headings charcoal and supporting copy in the warm secondary
 text color. Preserve the agreed heading hierarchy, spacing and responsive layout;
 the family choice alone does not authorize changing copy or sizes.
 
-This selection does not choose Atkinson Hyperlegible Mono. Existing monospace
-styling for formal expressions, state IDs, offsets and evidence codes remains
-until a separate technical-text font decision is made.
+Existing monospace styling for formal expressions, state IDs, offsets and
+evidence codes remains until a separate technical-text font decision is made.
 
 Bundle font assets locally with their license notices so runtime rendering does
 not depend on an external font service. Before applying the fonts, verify the
 actual files cover the application's letters, numerals, accents and formal
 symbols, including `0/O`, `1/I/l`, `ñ`, `ε` and `→`, and retain suitable fallbacks.
 
-Implemented 2026-12-07. Both fonts and their SIL Open Font License notices are
-bundled under [assets/vendor/atkinson](../assets/vendor/atkinson/README.md), with
-pinned source revisions and SHA-256 checksums. The direct-HTML builder embeds the
-font bytes as data URLs; no runtime HTTP server or external font request is needed.
-Font display uses swap, and the existing type sizes, spacing and layout are retained.
+### Current implementation: Allo
 
-The selected font files cover the Latin character checks (`0/O`, `1/I/l`, `ñ`, `Ñ`)
-but omit `ε` and `→`. Retain Segoe UI, Segoe UI Symbol and generic sans-serif in
-the fallback stacks. Segoe UI coverage for those two symbols was verified on the
-development Windows installation. Existing technical monospace text and the Noto
-Sans document-export fonts are unchanged.
+[Allo 1.2.4 and its license](../assets/vendor/allo/README.md) are bundled locally.
+The modified WOFF2 fixes `ROND` at 0 while retaining variable weight and automatic
+optical size. Roundness is also explicit in CSS for both typography roles and
+controls. The direct-HTML builder embeds one font face at weights 400–700, with
+swap display and a roundness default for canvas rendering. Graph labels use Allo
+Regular; existing DOM technical monospace styles and Noto Sans exports remain.
 
-Screenshot-free WebView2 checks confirm both embedded font faces load, headings
-resolve to Next at weight 700, body/buttons resolve to the original family at 400,
-and technical code retains Consolas. User visual and screen-reader verification
-remain pending.
+The font covers `0/O`, `1/I/l`, `ñ`, `Ñ` and `→`; epsilon (`ε`) uses the retained
+Segoe UI / Segoe UI Symbol / sans-serif fallback stack. State-label fitting
+measures at the actual candidate font size because optical-size metrics do not
+scale linearly. Existing type sizes, hierarchy and responsive layout are retained.
+
+Current verification is recorded in
+[TESTING.md](TESTING.md#allo-interface-typography--2026-12-08).
 
 ## Layout
 
@@ -175,10 +179,19 @@ pass may refine them explicitly; palette application alone should not change the
   as color. A normal red primary button must not be mistaken for an error.
 - Findings: keep the compact table; show the exact extracted matched text above
   its location in the same column, without adding a new table column.
-- Live trace rows: keep the step summary and a right-hand Consumed column.
-  Use readable whitespace labels and a dash for steps consuming no new input;
-  reprocessed input may appear again. These values are ephemeral UI derivations,
-  not additions to serialized trace metadata.
+- Runtime trace panel: order scope, playback controls and dimming, then Trace
+  steps, then Step details. Keep the event count beside Trace steps, disclosing
+  partial counts only when capped. Use shared aligned Step/Input/Action columns,
+  one-based step numbers and native row buttons with a selected-step indicator.
+  Keep the list header visible and scroll the selection inside the list.
+- Step details: use a label/value grid for the DFA transition, symbol class,
+  controller transition, buffered-character count, accepting tags and source
+  unit/offset. Do not repeat the step number, input or action. Let long values
+  wrap and preserve the same vertical order at narrower widths.
+- Trace input values: use readable whitespace labels and a dash for steps
+  consuming no new input, with an accessible description on the value. No
+  explanatory paragraph belongs between the list and Step details. These values
+  remain ephemeral UI derivations, not additions to serialized trace metadata.
 - Automata: preserve the existing incoming/outgoing/self-loop colors and patterns,
   amber trace priority, state identities, selection rules and visibility controls.
   The general UI accent is not a replacement graph-category color.
