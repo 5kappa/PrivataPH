@@ -165,13 +165,68 @@
       </div>
 
       <div class="automata-grid">
-        <section class="card" aria-label="Automaton Graph">
+        <section id="automaton-graph-card" class="card" aria-label="Automaton Graph">
           <div class="card-header">
             <h2 id="graph-title">Automaton Diagram</h2>
             <span id="graph-counts" class="muted">-</span>
           </div>
           <div id="graph-suppressed-notice" class="banner banner-info" hidden></div>
-          <div id="cy" aria-label="Automaton state graph"></div>
+          <div class="graph-controls" role="group" aria-label="Graph display controls">
+            <button id="btn-graph-fit" type="button" disabled>Fit view</button>
+            <label class="graph-state-selector">
+              State details:
+              <select id="select-graph-state" aria-controls="graph-state-details" disabled>
+                <option value="">Choose a state</option>
+              </select>
+            </label>
+            <span id="graph-transitions-hidden" class="muted" role="status" hidden>Transitions hidden</span>
+          </div>
+          <details class="graph-appearance">
+            <summary>Appearance</summary>
+            <div class="graph-appearance-controls">
+              <label class="graph-opacity-control">
+                <span>Arrow visibility <output id="arrow-opacity-value" for="range-arrow-opacity">0%</output></span>
+                <input id="range-arrow-opacity" type="range" min="0" max="100" step="1" value="0" aria-controls="cy" disabled>
+              </label>
+              <label class="graph-opacity-control">
+                <span>Arrow-label visibility <output id="arrow-label-opacity-value" for="range-arrow-label-opacity">0%</output></span>
+                <input id="range-arrow-label-opacity" type="range" min="0" max="100" step="1" value="0" aria-controls="cy" disabled>
+              </label>
+              <label class="graph-opacity-control">
+                <span>State spacing <output id="state-spacing-value" for="range-state-spacing">100%</output></span>
+                <input id="range-state-spacing" type="range" min="100" max="200" step="5" value="100" aria-controls="cy" aria-describedby="state-gap-hint" disabled>
+              </label>
+              <label class="graph-opacity-control">
+                <span>Vertical state gap <output id="state-gap-value" for="range-state-gap">24 px</output></span>
+                <input id="range-state-gap" type="range" min="8" max="96" step="4" value="24" aria-controls="cy" aria-describedby="state-gap-hint" disabled>
+              </label>
+              <label class="graph-opacity-control">
+                <span>State size <output id="state-size-value" for="range-state-size">32 px</output></span>
+                <input id="range-state-size" type="range" min="28" max="64" step="2" value="32" aria-controls="cy" disabled>
+              </label>
+              <label class="graph-opacity-control">
+                <span>State-name size <output id="state-name-size-value" for="range-state-name-size">12 px</output></span>
+                <input id="range-state-name-size" type="range" min="8" max="20" step="1" value="12" aria-controls="cy" aria-describedby="graph-name-size-limit" disabled>
+              </label>
+              <label class="graph-opacity-control">
+                <span>Transition-label size <output id="transition-label-size-value" for="range-transition-label-size">11 px</output></span>
+                <input id="range-transition-label-size" type="range" min="8" max="20" step="1" value="11" aria-controls="cy" disabled>
+              </label>
+            </div>
+            <p id="graph-name-size-limit" class="muted graph-state-hint" hidden></p>
+            <p id="state-gap-hint" class="muted graph-state-hint">Sizes and gaps are measured at 100% zoom. State spacing multiplies separation on both axes. Changes preserve zoom; use Fit view to show the whole machine.</p>
+          </details>
+          <div class="graph-viewport">
+            <div id="cy" tabindex="0" aria-label="Automaton state graph"></div>
+            <div class="graph-zoom-controls" role="group" aria-label="Graph zoom controls">
+              <button id="btn-graph-zoom-in" type="button" aria-label="Zoom in" aria-controls="cy" title="Zoom in" disabled>+</button>
+              <button id="btn-graph-zoom-out" type="button" aria-label="Zoom out" aria-controls="cy" title="Zoom out" disabled>−</button>
+            </div>
+          </div>
+          <p class="muted graph-state-hint">Hover for state details. Click a state or choose one above to reveal its direct incoming/outgoing transitions. Click empty space, clear the selector or press Escape here to clear selection. The current trace arrow and label stay visible.</p>
+          <p id="graph-selection-status" class="graph-state-hint" role="status" hidden></p>
+          <p id="graph-selection-legend" class="muted graph-state-hint" hidden>Blue solid: incoming. Purple dashed: outgoing. Teal dotted: self-loop (both). Amber takes priority for the current trace transition.</p>
+          <div id="graph-state-details" class="status-box" role="status" hidden></div>
           <div class="graph-legend muted">
             <span><strong>Blue border:</strong> Start</span>
             <span><strong>Green double border:</strong> Accepting</span>
