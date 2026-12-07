@@ -683,7 +683,8 @@ def test_cross_format_docx_exports_boundary_and_ui_controls(
         # 5. UI HTML exposes DOCX controls cleanly
         html = build_direct_html()
         assert 'id="btn-open-docx"' in html
-        assert 'id="btn-export-docx"' in html
+        assert 'id="btn-export"' in html
+        assert 'name="export-format" value="docx"' in html
 
         # 6. Zero raw PII in logs
         assert "000-111-222" not in caplog.text

@@ -5,6 +5,7 @@ Zero dependency on Python's `re` or `regex` modules.
 
 from __future__ import annotations
 
+import base64
 import ctypes
 from ctypes import wintypes
 import importlib.metadata
@@ -29,6 +30,7 @@ else:  # pragma: no cover - non-Windows fallback
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CYTOSCAPE_JS_PATH = REPO_ROOT / "assets" / "vendor" / "cytoscape" / "cytoscape.min.js"
 UI_ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+UI_FONTS_DIR = REPO_ROOT / "assets" / "vendor" / "atkinson"
 
 _WEBVIEW2_CLIENT_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 _WEBVIEW2_REGISTRY_LOCATIONS: tuple[tuple[str, int, str], ...] = (
@@ -111,15 +113,28 @@ def build_direct_html(
     cytoscape_js_path: Path = CYTOSCAPE_JS_PATH,
     assets_dir: Path = UI_ASSETS_DIR,
 ) -> str:
-    """Assemble self-contained direct HTML from local bundled assets with zero external URLs."""
+    """Assemble direct HTML from bundled assets without external runtime resource requests."""
     if not cytoscape_js_path.is_file():
         raise FileNotFoundError(
             f"Missing bundled Cytoscape.js asset at {cytoscape_js_path}"
         )
 
     index_html = (assets_dir / "index.html").read_text(encoding="utf-8")
+    font_faces = []
+    for family, filename, weight in (
+        ("Atkinson Hyperlegible", "AtkinsonHyperlegible-Regular.ttf", "400"),
+        ("Atkinson Hyperlegible Next", "AtkinsonHyperlegibleNext-Variable.ttf", "700"),
+    ):
+        encoded_font = base64.b64encode((UI_FONTS_DIR / filename).read_bytes()).decode("ascii")
+        font_faces.append(
+            f'@font-face {{ font-family: "{family}"; font-style: normal; '
+            f'font-weight: {weight}; font-display: swap; '
+            f'src: url("data:font/ttf;base64,{encoded_font}") format("truetype"); }}'
+        )
     styles_css = _escape_closing_style_tags(
-        (assets_dir / "styles.css").read_text(encoding="utf-8")
+        (assets_dir / "styles.css").read_text(encoding="utf-8").replace(
+            "/*__PRIVATAPH_FONT_FACES__*/", "\n".join(font_faces)
+        )
     )
     cytoscape_js = _escape_closing_script_tags(
         cytoscape_js_path.read_text(encoding="utf-8")
@@ -561,12 +576,12 @@ def launch_app(*, self_test: bool = False) -> tuple[int, dict[str, Any]]:
                     )
                     deadline = time.monotonic() + 10.0
                     while time.monotonic() < deadline:
-                        if window.evaluate_js("!document.getElementById('btn-export-txt').disabled"):
+                        if window.evaluate_js("!document.getElementById('btn-export').disabled"):
                             break
                         time.sleep(0.05)
                     else:
                         raise RuntimeError("Review confirmation did not enable export.")
-                    window.evaluate_js("document.getElementById('btn-export-txt').click()")
+                    window.evaluate_js("document.getElementById('btn-export').click()")
                     deadline = time.monotonic() + 10.0
                     while time.monotonic() < deadline:
                         if window.evaluate_js("!document.getElementById('export-receipt-box').hidden"):

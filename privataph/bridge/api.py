@@ -56,13 +56,14 @@ class WebViewDialogProvider:
         elif file_filter == "pdf":
             file_types = ("PDF Documents (*.pdf)",)
         elif file_filter == "txt":
-            file_types = ("UTF-8 Text Files (*.txt)",)
+            # pywebview filter descriptions reject hyphens, including in UTF-8.
+            file_types = ("UTF8 Text Files (*.txt)",)
         else:
             file_types = (
                 "Supported Documents (*.txt;*.pdf;*.docx)",
                 "Word Documents (*.docx)",
                 "PDF Documents (*.pdf)",
-                "UTF-8 Text Files (*.txt)",
+                "UTF8 Text Files (*.txt)",
             )
 
         result = self._window.create_file_dialog(
@@ -80,7 +81,7 @@ class WebViewDialogProvider:
         result = self._window.create_file_dialog(
             webview.FileDialog.SAVE,
             save_filename=suggested_name,
-            file_types=("UTF-8 Text Files (*.txt)",),
+            file_types=("UTF8 Text Files (*.txt)",),
         )
         return _first_dialog_path(result)
 

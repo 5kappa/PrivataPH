@@ -28,6 +28,7 @@ def _run_graph_check():
         "// Self-test hooks (no document data persisted)",
         "window.graphForTest = () => cyInstance;"
         "window.renderGraphForTest = renderAutomatonView;"
+        "window.renderReferenceForTest = renderAutomatonReference;"
         "window.addEventListener('unhandledrejection', e => { window.graphTestError = String(e.reason); });",
     )
     window = webview.create_window(
@@ -121,13 +122,84 @@ def _run_graph_check():
             }[direction]
             assert edge["color"] == color
 
+    def check_references():
+        assert window.evaluate_js("!document.getElementById('pattern-definitions').open && !document.getElementById('construction-statistics').open")
+        window.evaluate_js("document.getElementById('pattern-definitions').open = true; document.getElementById('construction-statistics').open = true")
+        families = ['COMBINED'] + [pattern.id for pattern in service.catalog.patterns]
+        for family in families:
+            for stage in ('epsilon_nfa', 'dfa', 'completed_dfa', 'minimized_dfa'):
+                data = service.automaton_view(family, stage)
+                window.evaluate_js(f"window.renderReferenceForTest({json.dumps(data)})")
+                actual = window.evaluate_js("""(() => ({
+                  definitions: Array.from(document.querySelectorAll('#pattern-definitions-body tr')).map(row => Array.from(row.children).map(cell => cell.textContent)),
+                  counts: Array.from(document.querySelectorAll('#construction-statistics-body tr')).map(row => [row.children[1].textContent, row.children[2].textContent]),
+                  selectedIndex: Array.from(document.querySelectorAll('#construction-statistics-body tr')).findIndex(row => row.getAttribute('aria-current') === 'true'),
+                  selectedCount: document.querySelectorAll('#construction-statistics-body tr[aria-current=true]').length,
+                  explanation: document.getElementById('stage-explanation').textContent,
+                  maxLength: document.getElementById('pattern-max-length').textContent,
+                  labels: document.getElementById('pattern-context-labels').textContent,
+                  reduction: document.getElementById('minimization-summary').textContent,
+                  stillOpen: document.getElementById('pattern-definitions').open && document.getElementById('construction-statistics').open
+                }))()""")
+                summary = data['pipeline_summary']
+                assert actual['definitions'] == [[variant['id'], variant['expression']] for variant in data['variants']]
+                assert actual['counts'] == [[str(item['state_count']), str(item['transition_count'])] for item in summary['stages']]
+                assert actual['selectedCount'] == 1
+                assert actual['selectedIndex'] == next(index for index, item in enumerate(summary['stages']) if item['stage'] == stage)
+                assert actual['explanation']
+                assert actual['maxLength'] == f"Maximum match length: {summary['max_display_length']} characters."
+                if family == 'COMBINED':
+                    assert 'Select an identifier family' in actual['labels']
+                else:
+                    assert actual['labels'] == 'Context labels: ' + (', '.join(data['context_labels']) or 'None') + '.'
+                reduction = summary['minimization_reduction']
+                assert actual['reduction'] == f"Minimization removed {reduction['states_removed']} states in {reduction['refinement_passes']} refinement passes."
+                assert actual['stillOpen']
+        window.evaluate_js(f"window.renderReferenceForTest({json.dumps(service.automaton_view('COMBINED', 'minimized_dfa'))})")
+        window.evaluate_js("document.getElementById('pattern-definitions').open = false; document.getElementById('construction-statistics').open = false")
+
     def check():
         try:
             wait_for("window.__PRIVATAPH_STATE__.ready")
+            wait_for("Array.from(document.fonts).filter(face => face.family.includes('Atkinson')).length === 2 && Array.from(document.fonts).filter(face => face.family.includes('Atkinson')).every(face => face.status === 'loaded')")
+            js_check("""
+                const body = getComputedStyle(document.body);
+                const heading = getComputedStyle(document.getElementById('input-heading'));
+                const button = getComputedStyle(document.getElementById('btn-analyze-paste'));
+                return body.fontFamily.startsWith('"Atkinson Hyperlegible"') && body.fontWeight === '400'
+                    && heading.fontFamily.startsWith('"Atkinson Hyperlegible Next"') && heading.fontWeight === '700'
+                    && button.fontFamily === body.fontFamily && button.fontWeight === '400'
+                    && getComputedStyle(document.getElementById('graph-title')).fontFamily === heading.fontFamily
+                    && getComputedStyle(document.querySelector('#pattern-definitions-body code')).fontFamily.includes('Consolas')
+                    && document.fonts.check('400 16px "Atkinson Hyperlegible"')
+                    && document.fonts.check('700 20px "Atkinson Hyperlegible Next"');
+            """)
+            check_references()
+            js_check("""
+                const style = id => getComputedStyle(document.getElementById(id));
+                const selected = document.querySelector('input[name="input-format"]:checked + span');
+                return getComputedStyle(document.body).backgroundColor === 'rgb(250, 248, 246)'
+                    && getComputedStyle(document.body).color === 'rgb(41, 35, 33)'
+                    && style('automaton-graph-card').backgroundColor === 'rgb(255, 255, 255)'
+                    && style('cy').backgroundColor === 'rgb(255, 255, 255)'
+                    && style('highlighted-preview').backgroundColor === 'rgb(255, 255, 255)'
+                    && style('paste-input').backgroundColor === 'rgb(255, 255, 255)'
+                    && style('paste-input').color === 'rgb(41, 35, 33)'
+                    && style('btn-analyze-paste').backgroundColor === 'rgb(184, 68, 53)'
+                    && style('btn-export').backgroundColor === 'rgb(240, 237, 233)'
+                    && style('btn-export').opacity === '1'
+                    && style('btn-export').color === 'rgb(108, 98, 93)'
+                    && style('select-stage').borderTopColor === 'rgb(141, 128, 122)'
+                    && style('range-arrow-opacity').accentColor === 'rgb(184, 68, 53)'
+                    && getComputedStyle(selected).backgroundColor === 'rgb(251, 236, 232)'
+                    && getComputedStyle(selected).color === 'rgb(184, 68, 53)'
+                    && style('info-banner').backgroundColor === 'rgb(221, 244, 255)'
+                    && style('error-banner').color === 'rgb(130, 7, 30)';
+            """)
             js_check("""
                 return document.getElementById('select-pattern').value === 'COMBINED'
                     && document.getElementById('select-stage').value === 'minimized_dfa'
-                    && document.getElementById('graph-title').textContent.includes('catalog:combined');
+                    && document.getElementById('graph-title').textContent === 'COMBINED - Minimized DFA';
             """)
             wait_for("graphForTest().edges().every(e => Number(e.style('line-opacity')) === 0 && Number(e.style('text-opacity')) === 0 && e.style('target-arrow-shape') === 'none')")
             js_check("""
@@ -144,6 +216,21 @@ def _run_graph_check():
                 window.resize(width, height)
                 time.sleep(0.15)
                 window.evaluate_js("document.getElementById('btn-graph-fit').click()")
+                js_check("""
+                    const panel = document.getElementById('panel-automata');
+                    const grid = panel.querySelector('.automata-grid');
+                    const graph = document.getElementById('automaton-graph-card');
+                    const trace = grid.querySelector('aside');
+                    const selectors = panel.querySelectorAll('.automata-selectors select');
+                    return getComputedStyle(panel).rowGap === '24px'
+                        && getComputedStyle(grid).gap === '16px'
+                        && getComputedStyle(grid).alignItems === 'start'
+                        && Math.abs(selectors[0].getBoundingClientRect().width - selectors[1].getBoundingClientRect().width) < 1
+                        && getComputedStyle(graph).paddingLeft === '24px'
+                        && getComputedStyle(trace).paddingLeft === '24px'
+                        && getComputedStyle(graph).marginBottom === '0px'
+                        && document.documentElement.scrollWidth <= innerWidth + 1;
+                """)
                 js_check("""
                     const cy = graphForTest();
                     const box = cy.nodes().renderedBoundingBox();
@@ -453,7 +540,7 @@ def _run_graph_check():
                 document.getElementById('select-stage').value = 'epsilon_nfa';
                 document.getElementById('select-stage').dispatchEvent(new Event('change'));
             """)
-            wait_for("document.getElementById('graph-title').textContent.includes('epsilon_nfa')")
+            wait_for("document.getElementById('graph-title').textContent === 'COMBINED - Thompson ε-NFA'")
             js_check("""
                 return document.getElementById('select-graph-state').value === ''
                     && document.getElementById('graph-selection-status').hidden

@@ -74,7 +74,7 @@ def _run_preview_check(source: Path) -> None:
                         escapedText: original.textContent.includes('<tag> & "quotes"'),
                         noteVisible: !document.getElementById('docx-preview-note').hidden,
                         overflows: [original, redacted].some(n => n.scrollWidth > n.clientWidth + 1),
-                        exportDisabled: document.getElementById('btn-export-docx').disabled
+                        exportDisabled: document.getElementById('btn-export').disabled
                     };
                 })()""")
                 assert checks["originalShape"] == [[2, 3, 2, 2, 2], [3]]
