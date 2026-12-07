@@ -1090,3 +1090,153 @@ manual keyboard/screen-reader walkthrough and the unfiltered full suite remain
 unrecorded for this change. No agent screenshots were captured. Existing limits
 remain: long chains are vertically oriented in breadth-first layout and full-fit
 views do not guarantee readable labels or collision-free edges everywhere.
+
+### Temporary state dragging slice 1 — 2026-12-08
+
+States can be dragged temporarily. Each grab copies the current model position,
+including applied spacing adjustments, into node-local scratch storage. Release
+restores that position immediately and clears the temporary copy. Original
+layout coordinates remain unchanged. No hint text, playback integration, or
+selection changes were added in this slice.
+
+Command: `.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py`.
+Result: `4 passed`, 8.58 s, using Windows CPython 3.13.18, pytest 9.2.0,
+pywebview 6.2.1 and vendored Cytoscape.js 3.35.0, with unchanged dependencies.
+The WebView2 check invokes grab/drag/free events programmatically at both existing
+window sizes and several node-size/spacing settings. Repeated drags move connected
+edge midpoints and restore exact positions, base-layout coordinates, graph/trace
+snapshots and viewport; temporary drag storage is cleared. Existing graph-control
+and automaton-export checks also pass. Native mouse gestures, rendered arrow/label
+clearance, release outside the graph and graph switching during a drag remain
+unverified. No screenshots or full-suite run.
+
+### Temporary state dragging slice 2 — 2026-12-08
+
+The user verified that slice 1 works before authorizing slice 2. That acceptance
+covers native dragging and return on release; it does not claim that all overlaps
+are resolved. Grabbing a state now uses the existing playback-stop function,
+leaving the trace step unchanged and playback paused after release. Selection
+continues to use Cytoscape's tap event, which distinguishes clicks from drags;
+no additional selection handler or hint text was needed.
+
+Command: `.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py`.
+Final result: `4 passed`, 8.73 s, in the same locked environment as slice 1.
+New synthetic DOM mouse events target a canvas inside the WebView2 renderer and
+exercise grab/move/release, exact restoration, preservation of selected-state
+transitions, ordinary click selection and background panning. Existing zoom-button
+and viewport checks also pass. A wait beyond the 350 ms playback interval confirms
+the timer is cancelled and the trace step remains unchanged after release.
+Initial test-input failures were corrected by targeting the canvas, refreshing
+renderer bounds after scrolling, supplying the legacy left-button value and
+sending two movement events to start background panning. These were test-fixture
+changes; production code adds only the playback-stop call to the grab handler.
+These inputs are synthetic, not OS-level mouse automation. No screenshots or
+full-suite run; release outside the graph and graph switching during a drag
+remain for slice 3.
+
+### Temporary state dragging slice 3 — 2026-12-08
+
+Added edge-case coverage without additional production code. Synthetic DOM mouse
+input moves a state beyond the graph's left boundary and releases over the
+surrounding page. The existing window-level listener restores the exact starting
+position, clears grab/scratch state and preserves selected transitions and the
+viewport. Existing repeated-drag checks still cover adjusted size/spacing values.
+
+Mid-drag lifecycle checks exercise a stage-selector change, replacement of the
+PHILSYS_PCN minimized graph with BIR_TIN, and explicit diagram suppression.
+The old Cytoscape instance is destroyed; subsequent window-level move/release
+events move neither its retired state nor the replacement graph, whose nodes
+start without grab/drag scratch state. After suppression recovery, a fresh
+renderer-driven drag restores normally. The test initially used the unsupported
+pattern ID `TIN`; correcting the fixture to the catalog ID `BIR_TIN` resolved it.
+
+Command: `.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py`.
+Final result: `4 passed`, 9.45 s, in the same locked Windows/WebView2 environment
+as slices 1–2. `git diff --check` passes. The tests send synthetic DOM events
+through the renderer, not OS-level mouse input. Release outside the application
+window, focus loss and touch input were not tested. No screenshots or full-suite
+run; slice 1's user functional acceptance remains the recorded native-mouse
+verification. No new dependency, UI text or production fallback was needed.
+
+### Trace state dimming slice 1 — 2026-12-08
+
+Added the initially unchecked "Dim states outside the current step" checkbox
+below the trace playback buttons, reusing the existing native checkbox styling.
+For the current matching trace step, a node-only Cytoscape class applies 8%
+opacity to states other than the recorded source and destination. Both endpoints
+remain at full opacity, and the destination keeps its existing gold highlight.
+Unchecking removes the dimming immediately. The trace-step renderer refreshes
+the class as it runs; a basic machine/stage guard avoids applying foreign state
+IDs, and document clearing removes the class with trace decoration. Arrow/label
+visibility policy and positions are unaffected. Broader lifecycle, playback and
+interaction verification remain for slices 2–3.
+
+Command: `.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py`.
+Result: `4 passed`, 11.29 s, in the existing locked Windows CPython 3.13.18 /
+pytest 9.2.0 / pywebview 6.2.1 / Cytoscape.js 3.35.0 environment. The added checks
+toggle the checkbox on a synthetic BIR_TIN finding step at 1120×740 and 880×600,
+verify endpoint/other-node opacity and gold destination, normal-opacity
+restoration, panel placement, focus, label width, and unchanged edge styles,
+positions, viewport and trace index. Existing graph/export tests also pass.
+
+A local-only version of the same WebView2 check captured the synthetic UI at
+both sizes using CoreWebView2 CapturePreviewAsync; it completed successfully
+with temporary-profile cleanup. Rendered inspection confirms readable checkbox
+placement at both sizes and the intended faint graph context at the larger,
+two-column size. Captures are under ignored `local-data/trace-dimming-slice1/`;
+no screenshot code or image is added to the tracked suite. No full-suite run.
+
+### Trace state dimming slice 2 — 2026-12-08
+
+The user verified slice 1 before authorizing this slice. Dimming follows the
+shared trace-step renderer for Previous, Next, Reset, direct row selection and
+Play/Pause. Machine/stage mismatches restore normal opacity; returning to the
+matching graph reapplies the current step. The checkbox retains its checked
+state across trace replacement, graph replacement/suppression, document close
+and a subsequent document in the same UI session.
+
+The remaining production gap was an empty trace replacing a nonempty trace:
+renderTrace now removes old active-node/edge decoration, refreshes dimming and
+updates edge visibility before disabling playback controls. Document clearing
+already removes dimming; the test now closes a document while the matching
+graph is actively dimmed, verifying full-opacity restoration without resetting
+the checkbox preference.
+
+Command: `.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py`.
+Final result: `4 passed`, 10.52 s, in the same locked environment as slice 1.
+New checks compare fully visible state IDs against the synthetic engine trace
+for Next, Previous, final-row selection, Reset and an actual playback timer tick,
+then pause playback and verify unchanged graph geometry/viewport. Empty-trace
+and stage-mismatch fixtures verify opacity restoration with the checkbox still
+checked; restoring the valid trace reapplies dimming. Existing graph-change,
+suppression and close/reopen checks verify session preference and cleanup.
+No new visual controls or styles were added, so slice 1's rendered inspection
+remains applicable. No new screenshots or full-suite run. Detailed self-loop,
+edge-less-event, dimmed-node interaction and arrow-control compatibility checks
+remain for slice 3.
+
+### Trace state dimming slice 3 — 2026-12-08
+
+Completed compatibility coverage without additional production changes. With
+dimming enabled, every event in the synthetic BIR_TIN finding trace is checked
+against its recorded source/destination IDs; controller events without edge IDs
+reveal no active arrow. A frontend-only single-event fixture references a real
+self-loop from the projected combined graph, verifying one fully visible state
+and the original loop edge/label at full opacity. This fixture verifies rendering,
+not a newly observed engine execution.
+
+The renderer mouse-input check explicitly targets a dimmed state and verifies
+dragging, exact snap-back, preserved trace selection, outside-graph release and
+ordinary click selection while the node remains at 8% opacity. A dimmed accepting
+state still exposes hover details and works through the accessible state selector.
+Existing selected-state transition checks, including a self-loop, and all five
+arrow/label slider combinations at both window sizes now assert that the trace
+endpoint dimming remains intact. Prior lifecycle and graph suppression/recovery
+coverage continues to run with the checkbox enabled.
+
+Command:
+`.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3a_export.py tests/test_phase3b_bridge_and_ui.py -k 'not live_app and not interactive_launch and not interactive_sigint'`.
+Result: `8 passed, 3 deselected`, 12.70 s, in the same locked environment as
+slices 1–2. `git diff --check` passes. The three excluded launch/self-test cases
+and the full suite were not run. Mouse events are synthetic DOM input through
+WebView2 rather than OS-level automation; no new screenshots were captured.

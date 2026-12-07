@@ -427,7 +427,7 @@
     el("btn-trace-reset").disabled = true;
 
     if (cyInstance) {
-      cyInstance.elements().removeClass("active-node active-edge");
+      cyInstance.elements().removeClass("active-node active-edge trace-dimmed-state");
     }
     el("cy").removeAttribute("title");
     selectGraphState("");
@@ -1213,6 +1213,9 @@
     if (tData.events.length > 0) {
       renderTraceStep(0);
     } else {
+      if (cyInstance) { cyInstance.elements().removeClass("active-node active-edge"); }
+      updateTraceStateDimming();
+      updateGraphControls();
       el("btn-trace-prev").disabled = true;
       el("btn-trace-play").disabled = true;
       el("btn-trace-next").disabled = true;
@@ -1239,6 +1242,19 @@
         "Currently displayed graph is " + automatonData.machine_id + " (" + automatonData.stage + "), so graph state highlighting is paused to avoid relabeling states.";
       notice.hidden = false;
     }
+  }
+
+  function updateTraceStateDimming() {
+    if (!cyInstance) { return; }
+    var nodes = cyInstance.nodes();
+    nodes.removeClass("trace-dimmed-state");
+    if (!el("chk-trace-dim-states").checked || !traceData || !automatonData ||
+        automatonData.machine_id !== traceData.machine_id || automatonData.stage !== traceData.stage) { return; }
+    var event = traceData.events[traceStepIndex];
+    if (!event) { return; }
+    nodes.filter(function (node) {
+      return node.id() !== "s" + String(event.from_state) && node.id() !== "s" + String(event.to_state);
+    }).addClass("trace-dimmed-state");
   }
 
   function renderTraceStep(index) {
@@ -1268,6 +1284,7 @@
         cyInstance.getElementById(ev.edge_id).addClass("active-edge");
       }
     }
+    updateTraceStateDimming();
     updateGraphControls();
 
     var items = el("trace-list").children;
@@ -1446,7 +1463,7 @@
         userZoomingEnabled: true,
         minZoom: 0.01,
         maxZoom: 4,
-        autoungrabify: true,
+        autoungrabify: false,
         style: [
           {
             selector: "node",
@@ -1514,6 +1531,10 @@
             style: { "line-color": "#16767d", "target-arrow-color": "#16767d", "line-style": "dotted" }
           },
           {
+            selector: "node.trace-dimmed-state",
+            style: { "opacity": 0.08 }
+          },
+          {
             selector: "node.active-node",
             style: {
               "background-color": "#fff8c5",
@@ -1544,6 +1565,19 @@
       });
       applyGraphSizes();
       applyGraphStateGap();
+      cyInstance.on("grab", "node", function (event) {
+        stopTracePlayback();
+        var node = event.target;
+        node.scratch("dragStartPosition", { x: node.position("x"), y: node.position("y") });
+      });
+      cyInstance.on("free", "node", function (event) {
+        var node = event.target;
+        var position = node.scratch("dragStartPosition");
+        if (position) {
+          node.position(position);
+          node.removeScratch("dragStartPosition");
+        }
+      });
       cyInstance.on("zoom", updateGraphZoomControls);
       cyInstance.on("mouseover", "node", function (event) {
         cyContainer.title = event.target.data("details");
@@ -2034,6 +2068,8 @@
     var fid = el("select-trace-scope").value;
     loadTrace(fid || null);
   });
+
+  el("chk-trace-dim-states").addEventListener("change", updateTraceStateDimming);
 
   el("btn-trace-prev").addEventListener("click", function () {
     stopTracePlayback();
