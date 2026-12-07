@@ -870,6 +870,7 @@
   }
 
   function setupFindingMenu(trigger, menu) {
+    trigger.setAttribute("popovertarget", menu.id);
     var items = menu.querySelectorAll("button");
     items.forEach(function (item) {
       item.setAttribute("role", "menuitem");
@@ -887,7 +888,9 @@
       var enabled = Array.from(items).filter(function (item) { return !item.disabled; });
       enabled[last ? enabled.length - 1 : 0].focus({ preventScroll: true });
     }
-    trigger.addEventListener("click", function () {
+    trigger.addEventListener("click", function (event) {
+      // Prevent a second native toggle; custom handling owns positioning and focus.
+      event.preventDefault();
       if (menu.matches(":popover-open")) { closeFindingMenu(true); } else { open(false); }
     });
     trigger.addEventListener("keydown", function (event) {

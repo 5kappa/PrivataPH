@@ -660,6 +660,22 @@ claimed; user visual review remains pending. The full suite was not rerun.
 masked, and what remains uncertain, while all accepting formats and supported
 classification evidence remain available.
 
+**Finding-menu light-dismiss correction (2026-12-08):** Review identified that a
+trusted second click on an open menu's unassociated trigger could light-dismiss
+it on pointer-up, then reopen it in the click handler. Associate each trigger
+with its menu using `popovertarget`, and prevent the native default click toggle
+because the existing custom handler owns toggling, positioning and focus.
+Outside-click light dismissal remains enabled.
+
+A screenshot-free regression uses WebView2's browser input protocol for trusted
+pointer events (`isTrusted` asserted), not synthetic DOM `.click()`. It fails
+before the fix and passes afterward, covering repeated open/close clicks, focus
+and expanded state, outside-click dismissal, existing keyboard navigation,
+action execution and cleanup at both tested desktop sizes. Viewer, export-worker
+and TXT integration files pass (`26 passed`, 24.18 s); JavaScript syntax and
+whitespace checks pass. No screenshots or desktop mouse control were used;
+full-suite and separate human keyboard/screen-reader checks remain unrun.
+
 ### 5.9. Explain formal notation in context — F9, P2
 
 - [ ] Agree on teaching depth and explain the selected stage and trace action.

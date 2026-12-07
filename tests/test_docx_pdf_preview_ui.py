@@ -10,6 +10,28 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 
 
+def _trusted_pointer_click(window, target_expression):
+    """Use browser input so native pointer-up light dismissal runs before click."""
+    from System import Action
+
+    position = window.evaluate_js(f"""(() => {{
+      const rect = ({target_expression}).getBoundingClientRect();
+      return {{x: rect.left + rect.width / 2, y: rect.top + rect.height / 2}};
+    }})()""")
+    assert position['x'] > 0 and position['y'] > 0
+    for kind in ('mouseMoved', 'mousePressed', 'mouseReleased'):
+        parameters = dict(position, type=kind, button='left', clickCount=1)
+        tasks = []
+
+        def dispatch():
+            tasks.append(window.native.webview.CoreWebView2.CallDevToolsProtocolMethodAsync(
+                'Input.dispatchMouseEvent', json.dumps(parameters)))
+
+        window.native.Invoke(Action(dispatch))
+        assert tasks[0].Wait(5000), 'Browser pointer dispatch timed out'
+        tasks[0].GetAwaiter().GetResult()
+
+
 def _check_finding_menu(window):
     assert window.evaluate_js("""(function () {
       var row = document.querySelector('#findings-tbody tr');
@@ -23,6 +45,20 @@ def _check_finding_menu(window):
     # Let native scrolling settle before opening the top-layer menu.
     import time
     time.sleep(0.1)
+    window.evaluate_js("menuTrigger.addEventListener('click', event => { window.lastMenuClickTrusted = event.isTrusted; })")
+    for expected_open in (True, False, True, False):
+        _trusted_pointer_click(window, 'menuTrigger')
+        assert window.evaluate_js("window.lastMenuClickTrusted === true")
+        actual_open = window.evaluate_js("document.getElementById(menuTrigger.getAttribute('aria-controls')).matches(':popover-open')")
+        assert actual_open is expected_open, (expected_open, actual_open)
+        assert window.evaluate_js("menuTrigger.getAttribute('aria-expanded')") == str(expected_open).lower()
+        if not expected_open:
+            assert window.evaluate_js("document.activeElement === menuTrigger")
+    # An actual outside click must still light-dismiss the associated popover.
+    _trusted_pointer_click(window, 'menuTrigger')
+    _trusted_pointer_click(window, "document.querySelector('.findings-card h2')")
+    assert window.evaluate_js("document.querySelector('.finding-menu:popover-open') === null && menuTrigger.getAttribute('aria-expanded') === 'false'")
+    window.evaluate_js("delete window.lastMenuClickTrusted")
     assert window.evaluate_js("""(function () {
       menuTrigger.focus();
       menuTrigger.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));
