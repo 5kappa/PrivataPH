@@ -775,6 +775,8 @@ mark.finding-active {
   flex-wrap: wrap;
 }
 
+.trace-state-dimming { margin-bottom: var(--group-gap); }
+
 .status-box {
   background: var(--panel);
   border: 1px solid var(--border);

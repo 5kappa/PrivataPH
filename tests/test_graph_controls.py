@@ -29,6 +29,7 @@ def _run_graph_check():
         "window.graphForTest = () => cyInstance;"
         "window.renderGraphForTest = renderAutomatonView;"
         "window.renderReferenceForTest = renderAutomatonReference;"
+        "window.renderTraceForTest = renderTrace;"
         "window.addEventListener('unhandledrejection', e => { window.graphTestError = String(e.reason); });",
     )
     window = webview.create_window(
@@ -77,6 +78,42 @@ def _run_graph_check():
         }})()""")
         wait_for(f"graphForTest().edges().every(e => Number(e.style('line-opacity')) === (e.hasClass('active-edge') ? 1 : {arrows / 100}) && Number(e.style('text-opacity')) === (e.hasClass('active-edge') ? 1 : {labels / 100}))")
 
+    def begin_drag():
+        js_check("""
+            const cy = graphForTest(), node = cy.nodes().first();
+            const origin = {...node.position()};
+            cy.zoom(1);
+            cy.pan({x: cy.width() / 2 - origin.x, y: cy.height() / 2 - origin.y});
+            cy.container().scrollIntoView({block: 'center'}); cy.resize();
+            const bounds = cy.container().getBoundingClientRect();
+            const point = {x: bounds.left + cy.width() / 2, y: bounds.top + cy.height() / 2};
+            graphMouseForTest('mousedown', point, 1);
+            point.x += 60; point.y += 40;
+            graphMouseForTest('mousemove', point, 1);
+            window.interruptedDrag = {cy, node, point, origin, displaced: {...node.position()}};
+            return node.grabbed() && node.position('x') !== origin.x;
+        """)
+
+    def check_interrupted_drag():
+        js_check("""
+            const old = window.interruptedDrag, cy = graphForTest();
+            const snapshot = () => JSON.stringify({
+                nodes: cy && cy.nodes().map(n => [n.id(), n.position()]),
+                zoom: cy && cy.zoom(), pan: cy && cy.pan(),
+                selected: document.getElementById('select-graph-state').value
+            });
+            const before = snapshot();
+            const latePoint = {x: old.point.x + 30, y: old.point.y + 20};
+            graphMouseForTest('mousemove', latePoint, 1, window);
+            graphMouseForTest('mouseup', latePoint, 0, window);
+            const safe = old.cy.destroyed() && cy !== old.cy && snapshot() === before
+                && old.node.position('x') === old.displaced.x && old.node.position('y') === old.displaced.y
+                && (!cy || cy.nodes().every(n => !n.grabbed() && n.scratch('dragStartPosition') === undefined))
+                && !window.graphTestError;
+            delete window.interruptedDrag;
+            return safe;
+        """)
+
     def check_selection(state_id, expected, arrows, labels):
         incoming = [e["id"] for e in expected["edges"] if e["target"] == state_id]
         outgoing = [e["id"] for e in expected["edges"] if e["source"] == state_id]
@@ -121,6 +158,18 @@ def _run_graph_check():
                 "outgoing-edge": "rgb(130,80,223)",
             }[direction]
             assert edge["color"] == color
+
+    def check_step_dimming(event, index):
+        actual = window.evaluate_js("""(() => {
+            const cy = graphForTest();
+            return {visible: cy.nodes().filter(n => Number(n.style('opacity')) === 1).map(n => n.id()).sort(),
+                faint: cy.nodes('.trace-dimmed-state').every(n => Number(n.style('opacity')) === 0.08),
+                destination: cy.nodes('.active-node').map(n => n.id()),
+                index: window.__PRIVATAPH_STATE__.traceIndex,
+                enabled: document.getElementById('chk-trace-dim-states').checked};
+        })()""")
+        assert actual == {"visible": sorted({f"s{event['from_state']}", f"s{event['to_state']}"}),
+                          "faint": True, "destination": [f"s{event['to_state']}"], "index": index, "enabled": True}
 
     def check_references():
         assert window.evaluate_js("!document.getElementById('pattern-definitions').open && !document.getElementById('construction-statistics').open")
@@ -282,12 +331,13 @@ def _run_graph_check():
             wait_for("window.__PRIVATAPH_STATE__.traceReady")
             expected = service.automaton_view("COMBINED", "minimized_dfa")["view"]
             edge_labels = {e["id"]: e["label"] for e in expected["edges"]}
+            trace_events = service.get_trace(generation, finding_id)["events"]
             set_opacity(0, 0)
             window.evaluate_js("""(() => {
                 const cy = graphForTest();
                 window.traceGeometry = JSON.stringify({nodes: cy.nodes().map(n => [n.id(), n.position()]), zoom: cy.zoom(), pan: cy.pan()});
             })()""")
-            for index, event in enumerate(service.get_trace(generation, finding_id)["events"]):
+            for index, event in enumerate(trace_events):
                 window.evaluate_js(f"document.getElementById('trace-list').children[{index}].click()")
                 actual = window.evaluate_js("""(() => {
                     const cy = graphForTest();
@@ -307,6 +357,96 @@ def _run_graph_check():
                     assert "Current trace arrow and label are fully visible" in actual["notice"]
                 else:
                     assert actual["active"] == []
+            # The optional dimming changes node opacity only, retaining both endpoints.
+            dim_index, dim_event = next((i, ev) for i, ev in enumerate(trace_events)
+                                       if ev["edge_id"] and ev["from_state"] != ev["to_state"])
+            window.evaluate_js(f"document.getElementById('trace-list').children[{dim_index}].click()")
+            for width, height in ((1120, 740), (880, 600)):
+                window.resize(width, height)
+                time.sleep(0.15)
+                js_check("""
+                    const checkbox = document.getElementById('chk-trace-dim-states');
+                    const panel = checkbox.closest('aside');
+                    const label = checkbox.closest('label');
+                    const cy = graphForTest();
+                    window.beforeDimming = JSON.stringify({nodes: cy.nodes().map(n => [n.id(), n.position()]),
+                        edges: cy.edges().map(e => [e.id(), e.style('line-opacity'), e.style('text-opacity'), e.style('target-arrow-shape')]),
+                        zoom: cy.zoom(), pan: cy.pan(), trace: window.__PRIVATAPH_STATE__.traceIndex});
+                    checkbox.focus();
+                    return !checkbox.checked && cy.nodes().every(n => Number(n.style('opacity')) === 1)
+                        && document.activeElement === checkbox
+                        && panel.getAttribute('aria-label') === 'Bounded Runtime Trace'
+                        && panel.querySelector('.trace-controls').getBoundingClientRect().bottom <= label.getBoundingClientRect().top
+                        && label.getBoundingClientRect().bottom <= panel.querySelector('.status-box').getBoundingClientRect().top
+                        && label.scrollWidth <= label.clientWidth + 1;
+                """)
+                window.evaluate_js("document.getElementById('chk-trace-dim-states').click()")
+                js_check(f"""
+                    const cy = graphForTest();
+                    const involved = new Set(['s{dim_event['from_state']}', 's{dim_event['to_state']}']);
+                    return cy.nodes().every(n => Number(n.style('opacity')) === (involved.has(n.id()) ? 1 : 0.08))
+                        && cy.nodes('.trace-dimmed-state').length === cy.nodes().length - 2
+                        && cy.nodes('.active-node').length === 1
+                        && cy.nodes('.active-node').first().id() === 's{dim_event['to_state']}'
+                        && cy.nodes('.active-node').first().style('border-color') === 'rgb(191,135,0)'
+                        && JSON.stringify({{nodes: cy.nodes().map(n => [n.id(), n.position()]),
+                            edges: cy.edges().map(e => [e.id(), e.style('line-opacity'), e.style('text-opacity'), e.style('target-arrow-shape')]),
+                            zoom: cy.zoom(), pan: cy.pan(), trace: window.__PRIVATAPH_STATE__.traceIndex}}) === beforeDimming;
+                """)
+                window.evaluate_js("document.getElementById('chk-trace-dim-states').click()")
+                js_check("return graphForTest().nodes('.trace-dimmed-state').length === 0 && graphForTest().nodes().every(n => Number(n.style('opacity')) === 1);")
+            # Step navigation and playback all refresh the same node decoration.
+            window.evaluate_js("document.getElementById('chk-trace-dim-states').click()")
+            check_step_dimming(dim_event, dim_index)
+            # Edge-less controller events retain their recorded states, without arrows.
+            assert any(not ev["edge_id"] for ev in trace_events)
+            for index, event in enumerate(trace_events):
+                window.evaluate_js(f"document.getElementById('trace-list').children[{index}].click()")
+                check_step_dimming(event, index)
+                assert window.evaluate_js("graphForTest().edges('.active-edge').map(e => e.id())") == ([event["edge_id"]] if event["edge_id"] else [])
+            # A frontend-only fixture uses a real projected self-loop, not an invented edge.
+            loop = next(edge for edge in expected["edges"] if edge["source"] == edge["target"])
+            loop_event = dict(dim_event, from_state=int(loop["source"][1:]), to_state=int(loop["target"][1:]),
+                              edge_id=loop["id"], symbol_class_label=loop["label"])
+            loop_trace = dict(service.get_trace(generation, finding_id), events=[loop_event], shown_count=1, total_count=1, truncated=False)
+            window.evaluate_js("renderTraceForTest(" + json.dumps(loop_trace) + ")")
+            check_step_dimming(loop_event, 0)
+            assert window.evaluate_js("graphForTest().edges('.active-edge').map(e => [e.id(), e.data('label'), Number(e.style('line-opacity')), Number(e.style('text-opacity'))])") == [[loop["id"], loop["label"], 1, 1]]
+            window.evaluate_js("renderTraceForTest(" + json.dumps(service.get_trace(generation, finding_id)) + ")")
+            window.evaluate_js(f"document.getElementById('trace-list').children[{dim_index}].click()")
+            check_step_dimming(dim_event, dim_index)
+            window.evaluate_js("window.dimmingPlaybackGeometry = JSON.stringify({nodes: graphForTest().nodes().map(n => [n.id(), n.position()]), zoom: graphForTest().zoom(), pan: graphForTest().pan()}); true")
+            window.evaluate_js("document.getElementById('btn-trace-next').click()")
+            check_step_dimming(trace_events[dim_index + 1], dim_index + 1)
+            window.evaluate_js("document.getElementById('btn-trace-prev').click()")
+            check_step_dimming(dim_event, dim_index)
+            window.evaluate_js(f"document.getElementById('trace-list').children[{len(trace_events) - 1}].click()")
+            check_step_dimming(trace_events[-1], len(trace_events) - 1)
+            window.evaluate_js("document.getElementById('btn-trace-reset').click()")
+            check_step_dimming(trace_events[0], 0)
+            window.evaluate_js("document.getElementById('btn-trace-play').click()")
+            wait_for("window.__PRIVATAPH_STATE__.traceIndex > 0")
+            window.evaluate_js("document.getElementById('btn-trace-play').click()")
+            played_index = window.evaluate_js("window.__PRIVATAPH_STATE__.traceIndex")
+            check_step_dimming(trace_events[played_index], played_index)
+            js_check("return document.getElementById('btn-trace-play').textContent === 'Play' && JSON.stringify({nodes: graphForTest().nodes().map(n => [n.id(), n.position()]), zoom: graphForTest().zoom(), pan: graphForTest().pan()}) === dimmingPlaybackGeometry;")
+            # Empty traces restore normal opacity without resetting the preference.
+            empty_trace = dict(service.get_trace(generation, finding_id), events=[], shown_count=0, total_count=0, truncated=False)
+            window.evaluate_js("renderTraceForTest(" + json.dumps(empty_trace) + ")")
+            js_check("""
+                return document.getElementById('chk-trace-dim-states').checked
+                    && graphForTest().nodes().every(n => Number(n.style('opacity')) === 1)
+                    && graphForTest().elements('.active-node, .active-edge, .trace-dimmed-state').length === 0
+                    && document.getElementById('btn-trace-play').disabled;
+            """)
+            window.evaluate_js("renderTraceForTest(" + json.dumps(service.get_trace(generation, finding_id)) + ")")
+            check_step_dimming(trace_events[0], 0)
+            # Isolate stage mismatch with a visible graph and the same machine ID.
+            foreign_stage_trace = dict(service.get_trace(generation, finding_id), stage="dfa")
+            window.evaluate_js("renderTraceForTest(" + json.dumps(foreign_stage_trace) + ")")
+            js_check("return document.getElementById('chk-trace-dim-states').checked && !document.getElementById('trace-mismatch-notice').hidden && graphForTest().nodes().every(n => Number(n.style('opacity')) === 1);")
+            window.evaluate_js("renderTraceForTest(" + json.dumps(service.get_trace(generation, finding_id)) + ")")
+            check_step_dimming(trace_events[0], 0)
             window.evaluate_js("document.getElementById('btn-trace-reset').click()")
             window.evaluate_js("window.__privataphNextTraceStep()")
             js_check("""
@@ -324,6 +464,79 @@ def _run_graph_check():
             """)
             assert window.evaluate_js("graphForTest().nodes().map(n => n.id())") == [n["id"] for n in expected["nodes"]]
             assert window.evaluate_js("graphForTest().edges().map(e => e.id())") == [e["id"] for e in expected["edges"]]
+            # Send mouse input through the renderer: a drag must not become a tap.
+            js_check("""
+                const cy = graphForTest();
+                const node = cy.nodes('.trace-dimmed-state').first();
+                const origin = {...node.position()};
+                const viewport = {zoom: cy.zoom(), pan: {...cy.pan()}};
+                cy.nodes().first().emit('tap');
+                const selected = document.getElementById('select-graph-state').value;
+                const incident = () => cy.edges('.incoming-edge, .outgoing-edge, .loop-edge').map(e => e.id()).sort().join(',');
+                const revealed = incident();
+                cy.zoom(1);
+                cy.pan({x: cy.width() / 2 - origin.x, y: cy.height() / 2 - origin.y});
+                const container = cy.container();
+                container.scrollIntoView({block: 'center'});
+                cy.resize();
+                const bounds = container.getBoundingClientRect();
+                const centre = {x: bounds.left + cy.width() / 2, y: bounds.top + cy.height() / 2};
+                const mouse = window.graphMouseForTest = (type, point, buttons, target = container.querySelector('canvas')) => {
+                    const event = new MouseEvent(type, {
+                        bubbles: true, cancelable: true, clientX: point.x, clientY: point.y, button: 0, buttons
+                    });
+                    Object.defineProperty(event, 'which', {value: 1});
+                    target.dispatchEvent(event);
+                };
+                document.getElementById('btn-trace-play').click();
+                const playing = document.getElementById('btn-trace-play').textContent === 'Pause';
+                mouse('mousedown', centre, 1);
+                const paused = document.getElementById('btn-trace-play').textContent === 'Play';
+                const dragViewport = JSON.stringify({zoom: cy.zoom(), pan: cy.pan()});
+                mouse('mousemove', {x: centre.x + 60, y: centre.y + 40}, 1);
+                const moved = node.position('x') !== origin.x || node.position('y') !== origin.y;
+                mouse('mouseup', {x: centre.x + 60, y: centre.y + 40}, 0);
+                const preserved = document.getElementById('select-graph-state').value === selected && incident() === revealed;
+                const restored = node.position('x') === origin.x && node.position('y') === origin.y;
+                const steady = graphSnapshot() === beforeGraph
+                    && JSON.stringify({zoom: cy.zoom(), pan: cy.pan()}) === dragViewport;
+                // Window listeners must restore a node even when release misses the canvas.
+                const outside = {x: bounds.left - 20, y: centre.y};
+                mouse('mousedown', centre, 1);
+                mouse('mousemove', outside, 1, document.body);
+                const movedOutside = node.position('x') !== origin.x;
+                mouse('mouseup', outside, 0, document.body);
+                const releasedOutside = movedOutside && !node.grabbed()
+                    && node.scratch('dragStartPosition') === undefined
+                    && graphSnapshot() === beforeGraph
+                    && document.getElementById('select-graph-state').value === selected
+                    && incident() === revealed
+                    && JSON.stringify({zoom: cy.zoom(), pan: cy.pan()}) === dragViewport;
+                mouse('mousedown', centre, 1);
+                mouse('mouseup', centre, 0);
+                const clicked = document.getElementById('select-graph-state').value === node.id()
+                    && Number(node.style('opacity')) === 0.08;
+                // Centre an empty area to exercise background panning separately.
+                const box = cy.nodes().boundingBox();
+                cy.pan({x: cy.width() / 2 - box.x2 - 200, y: cy.height() / 2 - box.y2 - 200});
+                const pan = {...cy.pan()};
+                mouse('mousedown', centre, 1);
+                mouse('mousemove', {x: centre.x + 20, y: centre.y + 15}, 1);
+                mouse('mousemove', {x: centre.x + 40, y: centre.y + 30}, 1);
+                mouse('mouseup', {x: centre.x + 40, y: centre.y + 30}, 0);
+                const panned = Math.abs(cy.pan('x') - pan.x - 40) < 0.01
+                    && Math.abs(cy.pan('y') - pan.y - 30) < 0.01;
+                cy.zoom(viewport.zoom); cy.pan(viewport.pan); cy.emit('tap');
+                if (!(playing && paused && moved && preserved && restored && steady && releasedOutside && clicked && panned)) {
+                    throw new Error(JSON.stringify({playing, paused, moved, preserved, restored, steady, releasedOutside, clicked, panned}));
+                }
+                return playing && paused && moved && preserved && restored && steady && releasedOutside && clicked && panned
+                    && cy.userPanningEnabled() && cy.userZoomingEnabled();
+            """)
+            # Pausing on grab must cancel the timer, not just change the button label.
+            time.sleep(0.4)
+            js_check("return document.getElementById('btn-trace-play').textContent === 'Play' && graphSnapshot() === beforeGraph;")
+            check_step_dimming(trace_events[1], 1)
             # Canvas labels contain IDs only; all format tags remain available on demand.
             assert window.evaluate_js("graphForTest().nodes().map(n => n.data('label'))") == [f"s{n['state_id']}" for n in expected["nodes"]]
             for node in expected["nodes"]:
@@ -332,9 +545,10 @@ def _run_graph_check():
                     assert ", ".join(node["accepting_tags"]) in details
             js_check("""
                 const cy = graphForTest();
-                window.acceptingState = cy.nodes('[role = "accepting"]').first();
+                window.acceptingState = cy.nodes('[role = "accepting"]').filter('.trace-dimmed-state').first();
                 acceptingState.emit('mouseover');
-                return document.getElementById('cy').title === acceptingState.data('details')
+                return Number(acceptingState.style('opacity')) === 0.08
+                    && document.getElementById('cy').title === acceptingState.data('details')
                     && document.getElementById('graph-state-details').textContent === acceptingState.data('details')
                     && !document.getElementById('graph-state-details').hidden
                     && graphSnapshot() === beforeGraph;
@@ -383,6 +597,7 @@ def _run_graph_check():
             window.evaluate_js("document.getElementById('select-graph-state').value = " + json.dumps(loop_id) +
                                "; document.getElementById('select-graph-state').dispatchEvent(new Event('change'))")
             check_selection(loop_id, expected, 25, 65)
+            check_step_dimming(trace_events[1], 1)
             window.evaluate_js("document.getElementById('select-graph-state').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
             wait_for("graphForTest().edges().every(e => Number(e.style('line-opacity')) === (e.hasClass('active-edge') ? 1 : 0.25) && Number(e.style('text-opacity')) === (e.hasClass('active-edge') ? 1 : 0.65))")
             js_check("""
@@ -407,6 +622,7 @@ def _run_graph_check():
                 })()""")
                 for arrows, labels in ((0, 0), (25, 0), (0, 65), (35, 70), (100, 100)):
                     set_opacity(arrows, labels)
+                    check_step_dimming(trace_events[1], 1)
                     js_check(f"""
                         const cy = graphForTest();
                         return graphSnapshot() === beforeGraph
@@ -513,6 +729,32 @@ def _run_graph_check():
                     """)
                     if size == 28:
                         js_check("return !document.getElementById('graph-name-size-limit').hidden && document.getElementById('range-state-name-size').value === '20';")
+                    # Exercise drag handlers at adjusted positions, without native mouse input.
+                    js_check("""
+                        const cy = graphForTest();
+                        const edge = cy.edges().filter(e => e.source().id() !== e.target().id()).first();
+                        const node = edge.source();
+                        const before = graphSnapshot();
+                        const base = JSON.stringify(node.scratch('baseGraphPosition'));
+                        const viewport = JSON.stringify({zoom: cy.zoom(), pan: cy.pan()});
+                        if (cy.autoungrabify() || !node.grabbable()) { return false; }
+                        for (let attempt = 0; attempt < 2; attempt += 1) {
+                            const origin = {...node.position()};
+                            const midpoint = {...edge.midpoint()};
+                            node.emit('grab');
+                            node.position({x: origin.x + 80, y: origin.y + 60});
+                            node.emit('drag');
+                            const moved = node.position('x') === origin.x + 80
+                                && node.position('y') === origin.y + 60
+                                && Math.hypot(edge.midpoint().x - midpoint.x, edge.midpoint().y - midpoint.y) > 1;
+                            node.emit('free');
+                            if (!moved || node.position('x') !== origin.x || node.position('y') !== origin.y
+                                || node.scratch('dragStartPosition') !== undefined) { return false; }
+                        }
+                        return graphSnapshot() === before
+                            && JSON.stringify(node.scratch('baseGraphPosition')) === base
+                            && JSON.stringify({zoom: cy.zoom(), pan: cy.pan()}) === viewport;
+                    """)
                     if spacing > 100:
                         js_check("""
                             const before = JSON.parse(beforeGraph).nodes.map(n => n[1]);
@@ -573,11 +815,13 @@ def _run_graph_check():
             window.evaluate_js("document.getElementById('range-state-name-size').value = 16; document.getElementById('range-state-name-size').dispatchEvent(new Event('input')); true")
 
             window.evaluate_js("graphForTest().getElementById(" + json.dumps(selected_id) + ").emit('tap'); true")
+            begin_drag()
             window.evaluate_js("""
                 document.getElementById('select-stage').value = 'epsilon_nfa';
                 document.getElementById('select-stage').dispatchEvent(new Event('change'));
             """)
             wait_for("document.getElementById('graph-title').textContent === 'COMBINED - Thompson ε-NFA'")
+            check_interrupted_drag()
             js_check("""
                 return document.getElementById('select-graph-state').value === ''
                     && document.getElementById('graph-selection-status').hidden
@@ -590,10 +834,22 @@ def _run_graph_check():
                     && graphForTest() === null;
             """)
 
+            # A stage mismatch removes dimming; returning reapplies the current step.
+            js_check("return document.getElementById('chk-trace-dim-states').checked && (!graphForTest() || graphForTest().nodes().every(n => Number(n.style('opacity')) === 1));")
+            window.evaluate_js("renderGraphForTest(" + json.dumps(service.automaton_view("COMBINED", "minimized_dfa")) + ")")
+            current_index = window.evaluate_js("window.__PRIVATAPH_STATE__.traceIndex")
+            check_step_dimming(trace_events[current_index], current_index)
             # Exercise suppression independently of the catalog's current graph size.
+            window.evaluate_js("renderGraphForTest(" + json.dumps(service.automaton_view("PHILSYS_PCN", "minimized_dfa")) + ")")
+            js_check("return document.getElementById('chk-trace-dim-states').checked && graphForTest().nodes().every(n => Number(n.style('opacity')) === 1);")
+            begin_drag()
+            window.evaluate_js("renderGraphForTest(" + json.dumps(service.automaton_view("BIR_TIN", "minimized_dfa")) + ")")
+            check_interrupted_drag()
+            begin_drag()
             suppressed = service.automaton_view("COMBINED", "minimized_dfa")
             suppressed["view"].update(diagram_suppressed=True, nodes=[], edges=[])
             window.evaluate_js("renderGraphForTest(" + json.dumps(suppressed) + ")")
+            check_interrupted_drag()
             js_check("""
                 return document.getElementById('range-arrow-opacity').disabled
                     && document.getElementById('range-arrow-label-opacity').disabled
@@ -606,9 +862,20 @@ def _run_graph_check():
                     && document.getElementById('graph-state-details').textContent === ''
                     && document.getElementById('graph-selection-status').hidden
                     && !document.getElementById('cy').hasAttribute('title')
-                    && document.getElementById('graph-transitions-hidden').hidden;
+                    && document.getElementById('graph-transitions-hidden').hidden
+                    && document.getElementById('chk-trace-dim-states').checked;
             """)
             window.evaluate_js("renderGraphForTest(" + json.dumps(service.automaton_view("PHILSYS_PCN", "minimized_dfa")) + ")")
+            # A recovered graph must still accept and restore a fresh drag.
+            begin_drag()
+            js_check("""
+                const drag = window.interruptedDrag;
+                graphMouseForTest('mouseup', drag.point, 0, window);
+                const restored = !drag.node.grabbed() && drag.node.scratch('dragStartPosition') === undefined
+                    && drag.node.position('x') === drag.origin.x && drag.node.position('y') === drag.origin.y;
+                delete window.interruptedDrag;
+                return restored;
+            """)
             js_check("""
                 return !document.getElementById('range-arrow-opacity').disabled
                     && !document.getElementById('range-arrow-label-opacity').disabled
@@ -627,6 +894,8 @@ def _run_graph_check():
                     && Array.from(document.querySelectorAll('.graph-appearance input')).every(n => !n.disabled);
             """)
             # Closing a document clears graph selection and trace-derived decoration.
+            window.evaluate_js("renderGraphForTest(" + json.dumps(service.automaton_view("COMBINED", "minimized_dfa")) + ")")
+            check_step_dimming(trace_events[current_index], current_index)
             window.evaluate_js("graphForTest().nodes().first().emit('tap').emit('mouseover'); true")
             window.evaluate_js("document.getElementById('btn-close-doc').click()")
             wait_for("!window.__PRIVATAPH_STATE__.reviewLoaded && !window.__PRIVATAPH_STATE__.traceReady")
@@ -637,10 +906,13 @@ def _run_graph_check():
                     && !document.getElementById('cy').hasAttribute('title')
                     && document.getElementById('trace-list').children.length === 0
                     && graphForTest().elements('.incoming-edge, .outgoing-edge, .loop-edge, .active-node, .active-edge').length === 0
+                    && graphForTest().nodes().every(n => Number(n.style('opacity')) === 1)
+                    && document.getElementById('chk-trace-dim-states').checked
                     && document.getElementById('range-state-spacing').value === '150'
                     && document.getElementById('range-state-name-size').value === '16';
             """)
             check_trace_characters()
+            js_check("return document.getElementById('chk-trace-dim-states').checked;")
             result["ok"] = True
         except Exception:
             result["error"] = traceback.format_exc()
