@@ -400,7 +400,7 @@ def test_cooperative_cancellation_on_large_pdf_and_paste_inputs(tmp_path: Path) 
 
 
 def test_security_privacy_and_core_invariant_audit() -> None:
-    """Audit zero re/regex imports, zero external URLs/network calls, DOM wipe, and bridge contract."""
+    """Audit core imports, offline runtime resources, DOM wipe, and bridge contract."""
     # 1. Every Python file in privataph/ has zero `re` or `regex` imports
     py_files = sorted((REPO_ROOT / "privataph").rglob("*.py"))
     assert len(py_files) >= 20
@@ -413,13 +413,20 @@ def test_security_privacy_and_core_invariant_audit() -> None:
             elif isinstance(node, ast.ImportFrom) and node.module is not None:
                 assert node.module.split(".")[0] not in ("re", "regex"), str(py_file)
 
-    # 2. Bundled HTML/CSS/JS has zero external URLs or network fetch APIs
+    # 2. Allow the exact user-activated repository anchor; runtime resources stay offline.
     index_html = (UI_ASSETS_DIR / "index.html").read_text(encoding="utf-8")
     styles_css = (UI_ASSETS_DIR / "styles.css").read_text(encoding="utf-8")
     app_js = (UI_ASSETS_DIR / "app.js").read_text(encoding="utf-8")
 
+    repository_link = (
+        '<a href="https://github.com/5kappa/privataph" target="_blank" '
+        'rel="noopener noreferrer">view privataph on github</a>'
+    )
+    assert index_html.lower().count(repository_link) == 1
     for name, content in (("index.html", index_html), ("styles.css", styles_css), ("app.js", app_js)):
         lower = content.lower()
+        if name == "index.html":
+            lower = lower.replace(repository_link, "")
         for forbidden in (
             "http://",
             "https://",
@@ -443,11 +450,11 @@ def test_security_privacy_and_core_invariant_audit() -> None:
     assert 'addEventListener("beforeunload"' in app_js
     assert "clearDocumentUiState()" in app_js
 
-    # 4. Direct HTML strips Cytoscape cleanly with zero external URLs
+    # 4. Generated HTML has only embedded fonts and the explicit repository navigation.
     html = build_direct_html()
     cytoscape_js = CYTOSCAPE_JS.read_text(encoding="utf-8")
     assert cytoscape_js in html or "<\\/script" in html
-    wrapper_only = html.replace(cytoscape_js, "").lower()
+    wrapper_only = html.replace(cytoscape_js, "").lower().replace(repository_link, "")
     assert "http://" not in wrapper_only
     assert "https://" not in wrapper_only
 

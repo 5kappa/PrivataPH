@@ -388,6 +388,23 @@ finding actions, review/export gate and navigation checks remain intact. Syntax
 and whitespace checks pass. No screenshots or desktop mouse control; full-suite,
 user visual and screen-reader acceptance remain pending.
 
+**Full-suite verification corrections (2026-12-08):** The user's full-suite run
+reported `330 passed, 11 skipped, 2 failed` (69.39 s). The static Phase 6 audit
+still rejected the approved repository footer link; it now exempts only that
+exact user-activated anchor, retaining the runtime network/resource prohibitions.
+The capture-based self-test reported four colors on a sparse 16x16 sample despite
+successful analysis, export and cleanup checks. Render-color sampling now uses a
+bounded grid of at most 128x128 reads to reduce missed thin text on flat surfaces;
+the existing minimum PNG-size and five-color thresholds are unchanged.
+
+Screenshot-free regression uses synthetic pixel access (no application image or
+capture), reproduces sparse-content misses, verifies blank-frame rejection and
+bounds the sampling work. Render-sampling, Phase 6, bridge/static offline and
+font checks pass (`13 passed, 3 deselected`, 3.37 s). Capture/interactive launch
+tests were deliberately excluded. The capture-based failure is not yet verified
+against a real frame; the user must rerun that test or the full suite. No new
+screenshots or autonomous visual inspection were performed.
+
 **Recommended next work:** Finish the remaining F2/F3 manual keyboard checks and
 review the implemented diagram QoL changes, then proceed to the next UI finding.
 Continue with export guidance and recovery, accessibility, and remaining clarity/navigation fixes. The graph
