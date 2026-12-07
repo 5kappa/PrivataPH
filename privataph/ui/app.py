@@ -337,6 +337,19 @@ def _bring_window_to_front(window: Any) -> dict[str, Any]:
         }
 
 
+def _sample_rendered_frame_colors(bitmap: Any) -> set[int]:
+    """Sample rendered pixels without retaining the image or its content."""
+    width, height = int(bitmap.Width), int(bitmap.Height)
+    colors: set[int] = set()
+    # Sparse 16x16 grids can miss thin text on flat UI surfaces. Bound reads to 128x128.
+    step_x = max(1, (width + 127) // 128)
+    step_y = max(1, (height + 127) // 128)
+    for y in range(0, height, step_y):
+        for x in range(0, width, step_x):
+            colors.add(int(bitmap.GetPixel(x, y).ToArgb()))
+    return colors
+
+
 def _capture_rendered_frame_stats(window: Any) -> dict[str, Any]:
     """Capture a WebView2 PNG preview during --self-test to confirm non-blank rendering."""
     if sys.platform != "win32":
@@ -370,12 +383,7 @@ def _capture_rendered_frame_stats(window: Any) -> dict[str, Any]:
                     try:
                         w = int(bmp.Width)
                         h = int(bmp.Height)
-                        colors: set[int] = set()
-                        step_x = max(1, w // 16)
-                        step_y = max(1, h // 16)
-                        for py in range(0, h, step_y):
-                            for px in range(0, w, step_x):
-                                colors.add(int(bmp.GetPixel(px, py).ToArgb()))
+                        colors = _sample_rendered_frame_colors(bmp)
                         result.update(
                             {
                                 "ok": len(raw) > 5000 and len(colors) >= 5,

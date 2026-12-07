@@ -367,6 +367,44 @@ Full-suite, screen-reader and separate manual keyboard acceptance remain
 unrecorded. Drag-and-drop and separate file selection/Analyze are still follow-up
 work; the native file picker continues to start analysis immediately.
 
+**Matched text and consumed-character display (2026-12-08):** User approved
+showing the exact extracted matched text above location/offsets in the existing
+findings column, and a right-hand Consumed column in live runtime-trace rows.
+Both are derived from existing active review units, using UTF-16 finding spans
+and code-point trace positions respectively. Preserve all patterns/evidence and
+navigation actions. Whitespace gets readable labels; controller-only events show
+a dash, including mask emission even when an event has a failed DFA edge.
+Reprocessing may legitimately display the same character again. This extends the
+session-only UI review surface; the serialized finding/trace schema, bridge API,
+core events, logs and sanitized exporters are unchanged. Older-generation trace
+responses are ignored so they cannot repopulate a closed/replaced session.
+
+Screenshot-free graph/viewer, resolver/context privacy and TXT integration checks
+pass (`20 passed`, 30.76 s). Regressions cover exact repeated matches after a
+non-BMP character, code-point trace lookup, spaces/tabs/NBSP, controller and EOI
+events, safe text insertion, unchanged serialized trace/review data, and cleanup
+including a delayed old trace response. Existing graph selection/trace identity,
+finding actions, review/export gate and navigation checks remain intact. Syntax
+and whitespace checks pass. No screenshots or desktop mouse control; full-suite,
+user visual and screen-reader acceptance remain pending.
+
+**Full-suite verification corrections (2026-12-08):** The user's full-suite run
+reported `330 passed, 11 skipped, 2 failed` (69.39 s). The static Phase 6 audit
+still rejected the approved repository footer link; it now exempts only that
+exact user-activated anchor, retaining the runtime network/resource prohibitions.
+The capture-based self-test reported four colors on a sparse 16x16 sample despite
+successful analysis, export and cleanup checks. Render-color sampling now uses a
+bounded grid of at most 128x128 reads to reduce missed thin text on flat surfaces;
+the existing minimum PNG-size and five-color thresholds are unchanged.
+
+Screenshot-free regression uses synthetic pixel access (no application image or
+capture), reproduces sparse-content misses, verifies blank-frame rejection and
+bounds the sampling work. Render-sampling, Phase 6, bridge/static offline and
+font checks pass (`13 passed, 3 deselected`, 3.37 s). Capture/interactive launch
+tests were deliberately excluded. The capture-based failure is not yet verified
+against a real frame; the user must rerun that test or the full suite. No new
+screenshots or autonomous visual inspection were performed.
+
 **Recommended next work:** Finish the remaining F2/F3 manual keyboard checks and
 review the implemented diagram QoL changes, then proceed to the next UI finding.
 Continue with export guidance and recovery, accessibility, and remaining clarity/navigation fixes. The graph
