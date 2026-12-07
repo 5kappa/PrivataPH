@@ -10,6 +10,7 @@
   var activeGeneration = 0;
   var reviewData = null;
   var activeFindingId = null;
+  var openFindingMenu = null;
   var automatonData = null;
   var traceData = null;
   var traceStepIndex = 0;
@@ -140,17 +141,35 @@
   }
 
   function switchTab(tabName) {
+    closeFindingMenu(false);
     var isReview = tabName === "review";
     el("tab-btn-review").classList.toggle("active", isReview);
     el("tab-btn-automata").classList.toggle("active", !isReview);
     el("tab-btn-review").setAttribute("aria-selected", String(isReview));
     el("tab-btn-automata").setAttribute("aria-selected", String(!isReview));
+    el("tab-btn-review").tabIndex = isReview ? 0 : -1;
+    el("tab-btn-automata").tabIndex = isReview ? -1 : 0;
+    el("workspace-tabs").classList.toggle("automata-selected", !isReview);
     el("panel-review").hidden = !isReview;
     el("panel-automata").hidden = isReview;
     if (!isReview && cyInstance) {
       cyInstance.resize();
       if (graphNeedsFit) { fitGraphView(); }
     }
+  }
+
+  function updateInputLayout() {
+    var format = document.querySelector('input[name="input-format"]:checked').value;
+    var paste = format === "txt" && document.querySelector('input[name="input-method"]:checked').value === "paste";
+    el("text-input-options").hidden = format !== "txt";
+    el("file-input-area").hidden = paste;
+    el("paste-input-area").hidden = !paste;
+    el("btn-open-file").hidden = format !== "txt";
+    el("btn-open-docx").hidden = format !== "docx";
+    el("btn-open-pdf").hidden = format !== "pdf";
+    setText("file-input-title", "Choose a " + format.toUpperCase() + " document");
+    setText("file-input-description", format === "txt" ? "Select a UTF-8 text file from your device." :
+      "Select a " + format.toUpperCase() + " file from your device.");
   }
 
   function fitGraphView() {
@@ -323,6 +342,7 @@
   }
 
   function clearDocumentUiState() {
+    closeFindingMenu(false);
     resetDocxPreview();
     stopPolling();
     stopTracePlayback();
@@ -342,7 +362,7 @@
 
     setText("review-source-meta", "No active document");
     setText("review-counts", "0 findings");
-    setText("op-progress-text", "Ready.");
+    setText("op-progress-text", "");
     setText("highlighted-preview", "No active document loaded.");
     setText("sanitized-preview", "No sanitized preview yet.");
     el("highlighted-preview").classList.remove("docx-preview");
@@ -359,7 +379,7 @@
     clearChildren(tbody);
     var emptyRow = document.createElement("tr");
     var emptyTd = document.createElement("td");
-    emptyTd.setAttribute("colspan", "7");
+    emptyTd.setAttribute("colspan", "6");
     emptyTd.className = "muted";
     emptyTd.textContent = "No findings yet.";
     emptyRow.appendChild(emptyTd);
@@ -369,9 +389,13 @@
     chkReview.checked = false;
     chkReview.disabled = true;
     el("btn-confirm-review").disabled = true;
-    el("btn-export-txt").disabled = true;
-    el("btn-export-pdf").disabled = true;
-    el("btn-export-docx").disabled = true;
+    el("btn-export").disabled = true;
+    el("review-error").hidden = true;
+    setText("review-error", "");
+    el("export-error").hidden = true;
+    setText("export-error", "");
+    setText("export-status", "");
+    updateConfirmGateState();
     el("btn-cancel-op").disabled = true;
     el("btn-close-doc").disabled = true;
 
@@ -836,13 +860,81 @@
     mark.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
   }
 
+  function closeFindingMenu(restoreFocus) {
+    if (!openFindingMenu) { return; }
+    var current = openFindingMenu;
+    openFindingMenu = null;
+    current.menu.hidePopover();
+    current.trigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus && current.trigger.isConnected) { current.trigger.focus({ preventScroll: true }); }
+  }
+
+  function setupFindingMenu(trigger, menu) {
+    var items = menu.querySelectorAll("button");
+    items.forEach(function (item) {
+      item.setAttribute("role", "menuitem");
+      item.tabIndex = -1;
+    });
+    function open(last) {
+      closeFindingMenu(false);
+      menu.showPopover();
+      openFindingMenu = { trigger: trigger, menu: menu };
+      trigger.setAttribute("aria-expanded", "true");
+      var rect = trigger.getBoundingClientRect();
+      var width = menu.offsetWidth, height = menu.offsetHeight;
+      menu.style.left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)) + "px";
+      menu.style.top = Math.max(8, rect.bottom + height + 4 <= window.innerHeight - 8 ? rect.bottom + 4 : rect.top - height - 4) + "px";
+      var enabled = Array.from(items).filter(function (item) { return !item.disabled; });
+      enabled[last ? enabled.length - 1 : 0].focus({ preventScroll: true });
+    }
+    trigger.addEventListener("click", function () {
+      if (menu.matches(":popover-open")) { closeFindingMenu(true); } else { open(false); }
+    });
+    trigger.addEventListener("keydown", function (event) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        open(event.key === "ArrowUp");
+      }
+    });
+    menu.addEventListener("beforetoggle", function (event) {
+      if (event.newState === "closed") {
+        trigger.setAttribute("aria-expanded", "false");
+        if (openFindingMenu && openFindingMenu.menu === menu) { openFindingMenu = null; }
+      }
+    });
+    menu.addEventListener("click", function (event) {
+      var button = event.target.closest("button");
+      if (button && !button.disabled) { closeFindingMenu(true); }
+    }, true);
+    menu.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" || event.key === "Tab") {
+        if (event.key === "Escape") { event.preventDefault(); }
+        closeFindingMenu(true);
+        return;
+      }
+      if (["ArrowDown", "ArrowUp", "Home", "End"].indexOf(event.key) === -1) { return; }
+      event.preventDefault();
+      var enabled = Array.from(items).filter(function (item) { return !item.disabled; });
+      var index = enabled.indexOf(document.activeElement);
+      var next = event.key === "Home" ? 0 : event.key === "End" ? enabled.length - 1 :
+        (index + (event.key === "ArrowDown" ? 1 : -1) + enabled.length) % enabled.length;
+      enabled[next].focus({ preventScroll: true });
+    });
+  }
+
+  window.addEventListener("resize", function () { closeFindingMenu(false); });
+  window.addEventListener("scroll", function (event) {
+    if (openFindingMenu && !openFindingMenu.menu.contains(event.target)) { closeFindingMenu(false); }
+  }, true);
+
   function renderFindingsTable(data) {
+    closeFindingMenu(false);
     var tbody = el("findings-tbody");
     clearChildren(tbody);
     if (!data.findings || data.findings.length === 0) {
       var trEmpty = document.createElement("tr");
       var tdEmpty = document.createElement("td");
-      tdEmpty.setAttribute("colspan", "7");
+      tdEmpty.setAttribute("colspan", "6");
       tdEmpty.className = "muted";
       tdEmpty.textContent = "No supported identifier matches found.";
       trEmpty.appendChild(tdEmpty);
@@ -900,13 +992,24 @@
       tdEv.textContent = f.evidence_codes.join(", ");
       tr.appendChild(tdEv);
 
-      var tdMask = document.createElement("td");
-      var maskCode = document.createElement("code");
-      maskCode.textContent = f.mask;
-      tdMask.appendChild(maskCode);
-      tr.appendChild(tdMask);
-
       var tdTrace = document.createElement("td");
+      tdTrace.className = "finding-actions-cell";
+      var trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "finding-menu-trigger";
+      trigger.id = "finding-actions-" + f.finding_id;
+      trigger.setAttribute("aria-label", "Actions for finding " + f.finding_id);
+      trigger.setAttribute("aria-haspopup", "menu");
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.setAttribute("aria-controls", "finding-menu-" + f.finding_id);
+      trigger.innerHTML = '<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><circle cx="9" cy="4" r="1.5"/><circle cx="9" cy="9" r="1.5"/><circle cx="9" cy="14" r="1.5"/></svg>';
+      tdTrace.appendChild(trigger);
+      var menu = document.createElement("div");
+      menu.id = "finding-menu-" + f.finding_id;
+      menu.className = "finding-menu";
+      menu.setAttribute("popover", "auto");
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-labelledby", trigger.id);
       if (data.source_format === "pdf" || data.source_format === "docx") {
         var jumpBtn = document.createElement("button");
         jumpBtn.type = "button";
@@ -922,9 +1025,9 @@
         (function (findingId, generation) {
           jumpBtn.addEventListener("click", function () { jumpFindingToPage(findingId, generation); });
         })(f.finding_id, activeGeneration);
-        tdTrace.appendChild(jumpBtn);
-        tdTrace.appendChild(jumpReason);
-        tdTrace.appendChild(document.createTextNode(" "));
+        menu.appendChild(jumpBtn);
+        menu.appendChild(jumpReason);
+        menu.appendChild(document.createTextNode(" "));
       }
       var showBtn = document.createElement("button");
       showBtn.type = "button";
@@ -937,8 +1040,8 @@
           showFindingInText(findingId, generation);
         });
       })(f.finding_id, activeGeneration);
-      tdTrace.appendChild(showBtn);
-      tdTrace.appendChild(document.createTextNode(" "));
+      menu.appendChild(showBtn);
+      menu.appendChild(document.createTextNode(" "));
       var traceBtn = document.createElement("button");
       traceBtn.type = "button";
       traceBtn.textContent = "Inspect Trace";
@@ -947,8 +1050,10 @@
           inspectFindingTrace(findingId);
         });
       })(f.finding_id);
-      tdTrace.appendChild(traceBtn);
+      menu.appendChild(traceBtn);
+      tdTrace.appendChild(menu);
       tr.appendChild(tdTrace);
+      setupFindingMenu(trigger, menu);
 
       tbody.appendChild(tr);
     }
@@ -956,28 +1061,35 @@
   }
 
   function updateConfirmGateState() {
-    if (!reviewData || exportPending) {
-      el("btn-confirm-review").disabled = true;
-      el("btn-export-txt").disabled = true;
-      el("btn-export-pdf").disabled = true;
-      el("btn-export-docx").disabled = true;
-      return;
-    }
-    var hasBlocking = Boolean(reviewData.has_blocking_warnings);
+    var hasBlocking = Boolean(reviewData && reviewData.has_blocking_warnings);
+    var confirmed = Boolean(reviewData && reviewData.review_confirmed);
     var reviewChecked = el("chk-review-confirmed").checked;
     var ackBoxes = document.querySelectorAll(".ack-warning-cb");
-    var allAcked = true;
-    for (var i = 0; i < ackBoxes.length; i += 1) {
-      if (!ackBoxes[i].checked) {
-        allAcked = false;
-        break;
-      }
+    var allAcked = Array.from(ackBoxes).every(function (box) { return box.checked; });
+    el("chk-review-confirmed").disabled = !reviewData || hasBlocking || confirmed || exportPending;
+    el("btn-confirm-review").disabled = !reviewData || hasBlocking || confirmed || exportPending || !reviewChecked || !allAcked;
+    el("btn-export").disabled = !reviewData || hasBlocking || !confirmed || exportPending;
+    document.querySelectorAll('input[name="export-format"]').forEach(function (radio) { radio.disabled = exportPending; });
+    var hint;
+    if (!reviewData) { hint = "Analyze a document to begin review."; }
+    else if (hasBlocking) { hint = "Blocking coverage warnings prevent confirmation and export. They cannot be overridden."; }
+    else if (confirmed) { hint = "Review confirmed."; }
+    else {
+      var missing = [];
+      if (!allAcked) { missing.push("Acknowledge the coverage warnings above."); }
+      if (!reviewChecked) { missing.push("Review the findings and select the confirmation checkbox."); }
+      hint = missing.length ? missing.join(" ") : "Select Confirm review to enable export.";
     }
-    el("chk-review-confirmed").disabled = hasBlocking;
-    el("btn-confirm-review").disabled = hasBlocking || !reviewChecked || !allAcked;
-    el("btn-export-txt").disabled = hasBlocking || !reviewData.review_confirmed;
-    el("btn-export-pdf").disabled = hasBlocking || !reviewData.review_confirmed;
-    el("btn-export-docx").disabled = hasBlocking || !reviewData.review_confirmed;
+    setText("review-gate-hint", hint);
+    el("review-warnings-link").hidden = !reviewData || (!hasBlocking && (confirmed || allAcked));
+    setText("export-gate-hint", hasBlocking ? "Export unavailable: blocking coverage warnings." :
+      exportPending ? "Export in progress. Please wait." : confirmed ? "Ready to export." : "Complete review confirmation to export.");
+  }
+
+  function showExportError(message) {
+    setText("export-status", "");
+    setText("export-error", message);
+    el("export-error").hidden = false;
   }
 
   function populateTraceScopeDropdown(data) {
@@ -1143,6 +1255,60 @@
     });
   }
 
+  var automatonStages = {
+    epsilon_nfa: { label: "Thompson ε-NFA", explanation: "Patterns are assembled into machines with ε-transitions, which consume no input." },
+    dfa: { label: "Determinized DFA", explanation: "Each input symbol leads to at most one next state; ε-transitions have been removed." },
+    completed_dfa: { label: "Completed DFA", explanation: "Missing transitions lead to a dead state, making the DFA complete." },
+    minimized_dfa: { label: "Minimized DFA", explanation: "Minimization merges equivalent states while preserving accepting tags and recognized formats." }
+  };
+
+  function renderAutomatonReference(data) {
+    var summary = data.pipeline_summary;
+    var stage = automatonStages[data.stage];
+    setText("stage-explanation", stage.label + ": " + stage.explanation);
+    var definitions = el("pattern-definitions-body");
+    clearChildren(definitions);
+    data.variants.forEach(function (variant) {
+      var row = document.createElement("tr");
+      var name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = variant.id;
+      var expression = document.createElement("td");
+      var code = document.createElement("code");
+      code.textContent = variant.expression;
+      expression.appendChild(code);
+      row.appendChild(name);
+      row.appendChild(expression);
+      definitions.appendChild(row);
+    });
+    setText("pattern-max-length", "Maximum match length: " + String(summary.max_display_length) + " characters.");
+    setText("pattern-context-labels", data.pattern_id === "COMBINED" ?
+      "Select an identifier family to inspect its context labels." :
+      "Context labels: " + (data.context_labels.length ? data.context_labels.join(", ") : "None") + ".");
+    var statistics = el("construction-statistics-body");
+    clearChildren(statistics);
+    summary.stages.forEach(function (item) {
+      var row = document.createElement("tr");
+      var name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = automatonStages[item.stage].label;
+      if (item.stage === data.stage) {
+        row.setAttribute("aria-current", "true");
+        name.appendChild(document.createTextNode(" — Selected"));
+      }
+      row.appendChild(name);
+      [item.state_count, item.transition_count].forEach(function (count) {
+        var cell = document.createElement("td");
+        cell.textContent = String(count);
+        row.appendChild(cell);
+      });
+      statistics.appendChild(row);
+    });
+    var reduction = summary.minimization_reduction;
+    setText("minimization-summary", "Minimization removed " + String(reduction.states_removed) +
+      " states in " + String(reduction.refinement_passes) + " refinement passes.");
+  }
+
   function renderAutomatonView(data) {
     automatonData = data;
     clearChildren(el("select-graph-state"));
@@ -1154,38 +1320,15 @@
     el("graph-state-details").hidden = true;
     el("cy").removeAttribute("title");
     var view = data.view;
-    var psum = data.pipeline_summary;
 
-    setText("graph-title", data.pattern_id + " — " + data.stage + " (" + data.machine_id + ")");
+    setText("graph-title", data.pattern_id.replace(/_/g, " ") + " - " + automatonStages[data.stage].label);
     setText(
       "graph-counts",
       "nodes " + String(view.shown_node_count) + "/" + String(view.total_node_count) +
         ", edges " + String(view.shown_edge_count) + "/" + String(view.total_edge_count)
     );
 
-    var exprList = data.variants.map(function (v) {
-      return v.id + ": " + v.expression;
-    }).join(" | ");
-    var labelInfo = data.context_labels.length ? " | Labels: " + data.context_labels.join(", ") : "";
-    setText(
-      "pattern-meta-summary",
-      "Max len: " + String(psum.max_display_length) + " | Variants: " + exprList + labelInfo
-    );
-
-    var strip = el("pipeline-summary-strip");
-    clearChildren(strip);
-    for (var s = 0; s < psum.stages.length; s += 1) {
-      var st = psum.stages[s];
-      var chip = document.createElement("span");
-      chip.className = "stage-chip";
-      chip.textContent = st.stage + ": " + String(st.state_count) + " states, " + String(st.transition_count) + " transitions";
-      strip.appendChild(chip);
-    }
-    var red = psum.minimization_reduction;
-    var redChip = document.createElement("span");
-    redChip.className = "stage-chip";
-    redChip.textContent = "minimization: -" + String(red.states_removed) + " states (" + String(red.refinement_passes) + " passes)";
-    strip.appendChild(redChip);
+    renderAutomatonReference(data);
 
     var suppressedNotice = el("graph-suppressed-notice");
     var cyContainer = el("cy");
@@ -1490,7 +1633,7 @@
         showPreviewCleanupError(st.preview_cleanup_error);
         setText(
           "op-progress-text",
-          "Stage: " + st.stage + " | units: " + String(st.unit_count) + " | findings: " + String(st.finding_count)
+          (st.state === "BUSY" || st.state === "CANCELLING") ? "Stage: " + st.stage : ""
         );
         if (st.state === "READY") {
           stopPolling();
@@ -1499,7 +1642,7 @@
             el("btn-cancel-op").disabled = true;
             updateConfirmGateState();
             if (st.error) {
-              showError(st.error.message);
+              showExportError(st.error.message);
             } else if (st.receipt) {
               showExportReceipt(st.receipt);
             }
@@ -1543,7 +1686,6 @@
     activeGeneration = resp.generation;
     showPreviewCleanupError(resp.data.preview_cleanup_error);
     window.__PRIVATAPH_STATE__.generation = activeGeneration;
-    setText("meta-generation", String(activeGeneration));
     setStatusBadge(resp.data.state);
     el("btn-cancel-op").disabled = false;
     el("btn-close-doc").disabled = false;
@@ -1568,8 +1710,6 @@
         return;
       }
       catalogSummaryData = resp.data;
-      setText("meta-catalog-version", resp.data.catalog_version);
-      setText("meta-compiler-version", resp.data.compiler_version);
       setText("privacy-notice-text", resp.data.privacy_notice);
       setText("privacy-supporting-text", resp.data.privacy_supporting_sentence);
       if (resp.data.limits) {
@@ -1578,12 +1718,11 @@
         var modeLabel = lim.is_measured ? "Measured" : "Provisional";
         setText(
           "limits-hint",
-          "Local ephemeral session — nothing uploaded or saved to browser storage. " +
-            modeLabel + " limits: " + String(mib) + " MiB file, " +
-            Number(lim.max_paste_chars).toLocaleString() + " chars, " +
-            Number(lim.max_units).toLocaleString() + " units, " +
-            String(lim.max_pdf_pages) + " PDF pages, " +
-            Number(lim.max_findings).toLocaleString() + " findings."
+          modeLabel + " limits: " + String(mib) + " MiB file, " +
+          Number(lim.max_paste_chars).toLocaleString() + " chars, " +
+          Number(lim.max_units).toLocaleString() + " units, " +
+          String(lim.max_pdf_pages) + " PDF pages, " +
+          Number(lim.max_findings).toLocaleString() + " findings."
         );
       }
 
@@ -1598,7 +1737,7 @@
       }
       var combOpt = document.createElement("option");
       combOpt.value = "COMBINED";
-      combOpt.textContent = "COMBINED (All 6 Families)";
+      combOpt.textContent = "All supported identifiers";
       patSelect.appendChild(combOpt);
       patSelect.value = selectedPatternId;
 
@@ -1626,6 +1765,17 @@
   el("btn-docx-next").addEventListener("click", function () { loadDocxPage(docxPageIndex + 1); });
   el("tab-btn-review").addEventListener("click", function () { switchTab("review"); });
   el("tab-btn-automata").addEventListener("click", function () { switchTab("automata"); });
+
+  el("workspace-tabs").addEventListener("keydown", function (event) {
+    if (["ArrowLeft", "ArrowRight", "Home", "End"].indexOf(event.key) === -1) { return; }
+    event.preventDefault();
+    var review = event.key === "Home" || (event.key !== "End" && el("tab-btn-review").getAttribute("aria-selected") !== "true");
+    switchTab(review ? "review" : "automata");
+    el(review ? "tab-btn-review" : "tab-btn-automata").focus();
+  });
+  document.querySelectorAll('input[name="input-format"], input[name="input-method"]').forEach(function (radio) {
+    radio.addEventListener("change", updateInputLayout);
+  });
 
   el("btn-analyze-paste").addEventListener("click", function () {
     var api = getApi();
@@ -1666,7 +1816,6 @@
       if (resp.generation) {
         activeGeneration = resp.generation;
         window.__PRIVATAPH_STATE__.generation = activeGeneration;
-        setText("meta-generation", String(activeGeneration));
       }
       clearDocumentUiState();
       showPreviewCleanupError(resp.data.preview_cleanup_error);
@@ -1693,7 +1842,6 @@
       if (resp && resp.ok && resp.generation) {
         activeGeneration = resp.generation;
         window.__PRIVATAPH_STATE__.generation = activeGeneration;
-        setText("meta-generation", String(activeGeneration));
       }
       el("paste-input").value = "";
       clearDocumentUiState();
@@ -1721,15 +1869,22 @@
         ackCodes.push(cbs[i].getAttribute("data-warning-code"));
       }
     }
-    api.confirm_review(activeGeneration, ackCodes).then(function (resp) {
+    var gen = activeGeneration;
+    el("review-error").hidden = true;
+    api.confirm_review(gen, ackCodes).then(function (resp) {
+      if (gen !== activeGeneration || !reviewData) { return; }
       if (!resp || !resp.ok) {
-        showError(resp && resp.error ? resp.error.message : "Review confirmation failed.");
+        setText("review-error", resp && resp.error ? resp.error.message : "Review confirmation failed.");
+        el("review-error").hidden = false;
         return;
       }
       hideError();
       reviewData.review_confirmed = true;
       updateConfirmGateState();
-      showInfo("Review confirmed. You may now export sanitized TXT, PDF, or DOCX.");
+    }).catch(function () {
+      if (gen !== activeGeneration || !reviewData) { return; }
+      setText("review-error", "Review confirmation could not be completed. Try again.");
+      el("review-error").hidden = false;
     });
   });
 
@@ -1738,6 +1893,9 @@
     if (!api || !activeGeneration || exportPending) { return; }
     var gen = activeGeneration;
     exportPending = true;
+    el("export-error").hidden = true;
+    setText("export-error", "");
+    setText("export-status", "Preparing export…");
     updateConfirmGateState();
     el("export-receipt-box").hidden = true;
     api.export(gen, fmt).then(function (resp) {
@@ -1745,13 +1903,13 @@
       if (!resp || !resp.ok) {
         exportPending = false;
         updateConfirmGateState();
-        showError(resp && resp.error ? resp.error.message : "Export failed.");
+        showExportError(resp && resp.error ? resp.error.message : "Export failed.");
         return;
       }
       if (resp.data && resp.data.cancelled) {
         exportPending = false;
         updateConfirmGateState();
-        showInfo("Export cancelled by user.");
+        setText("export-status", "Export cancelled. You can choose a format and try again.");
         return;
       }
       hideError();
@@ -1760,10 +1918,16 @@
       el("btn-cancel-op").disabled = false;
       setText("op-progress-text", "Stage: " + resp.data.stage);
       startStatusPolling(gen);
+    }).catch(function () {
+      if (gen !== activeGeneration) { return; }
+      exportPending = false;
+      updateConfirmGateState();
+      showExportError("Export could not be completed. Try again.");
     });
   }
 
   function showExportReceipt(r) {
+    setText("export-status", "");
     var box = el("export-receipt-box");
     box.textContent =
       "Export " + r.status + " (" + r.output_format.toUpperCase() + "): " +
@@ -1773,16 +1937,14 @@
     box.hidden = false;
   }
 
-  el("btn-export-txt").addEventListener("click", function () {
-    handleExportFormat("txt");
+  el("review-warnings-link").addEventListener("click", function (event) {
+    event.preventDefault();
+    el("warnings-card").focus({ preventScroll: true });
+    el("warnings-card").scrollIntoView({ block: "start", behavior: "instant" });
   });
 
-  el("btn-export-pdf").addEventListener("click", function () {
-    handleExportFormat("pdf");
-  });
-
-  el("btn-export-docx").addEventListener("click", function () {
-    handleExportFormat("docx");
+  el("btn-export").addEventListener("click", function () {
+    handleExportFormat(document.querySelector('input[name="export-format"]:checked').value);
   });
 
   el("select-pattern").addEventListener("change", function () {

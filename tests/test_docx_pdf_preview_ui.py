@@ -10,9 +10,97 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 
 
+def _check_finding_menu(window):
+    assert window.evaluate_js("""(function () {
+      var row = document.querySelector('#findings-tbody tr');
+      return row.cells.length === 6 &&
+        !Array.from(row.closest('table').querySelectorAll('th')).some(th => th.textContent === 'Mask') &&
+        row.querySelectorAll('.finding-menu-trigger').length === 1 &&
+        row.querySelector('.finding-menu-trigger').getAttribute('aria-label').includes(row.querySelector('code').textContent);
+    })()""")
+    window.evaluate_js("""window.menuTrigger = document.querySelector('.finding-menu-trigger');
+      menuTrigger.scrollIntoView({block: 'center'});""")
+    # Let native scrolling settle before opening the top-layer menu.
+    import time
+    time.sleep(0.1)
+    assert window.evaluate_js("""(function () {
+      menuTrigger.focus();
+      menuTrigger.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));
+      var menu = document.getElementById(menuTrigger.getAttribute('aria-controls'));
+      var items = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+      var rect = menu.getBoundingClientRect();
+      return menu.matches(':popover-open') && menuTrigger.getAttribute('aria-expanded') === 'true' &&
+        document.activeElement === items[0] && rect.left >= 0 && rect.right <= innerWidth &&
+        rect.top >= 0 && rect.bottom <= innerHeight &&
+        items.every(item => item.getAttribute('role') === 'menuitem');
+    })()""")
+    assert window.evaluate_js("""(function () {
+      var menu = document.querySelector('.finding-menu:popover-open');
+      var items = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+      function key(name) { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: name, bubbles: true})); }
+      key('End'); if (document.activeElement !== items[items.length - 1]) return false;
+      key('ArrowDown'); if (document.activeElement !== items[0]) return false;
+      key('ArrowUp'); if (document.activeElement !== items[items.length - 1]) return false;
+      key('Home'); if (document.activeElement !== items[0]) return false;
+      key('Escape');
+      return !menu.matches(':popover-open') && menuTrigger.getAttribute('aria-expanded') === 'false' && document.activeElement === menuTrigger;
+    })()""")
+    assert window.evaluate_js("""(function () {
+      menuTrigger.click();
+      var menu = document.querySelector('.finding-menu:popover-open');
+      var jump = menu.querySelector('.jump-to-page');
+      if (jump && jump.disabled) {
+        var note = document.getElementById(jump.getAttribute('aria-describedby'));
+        if (note.hidden || !note.textContent) return false;
+      }
+      menu.querySelector('.show-in-text').click();
+      return !menu.matches(':popover-open') && document.activeElement.matches('mark.finding-active') &&
+        document.querySelector('tr.finding-active code').textContent === document.activeElement.dataset.findingId;
+    })()""")
+    assert window.evaluate_js("""(function () {
+      menuTrigger.click();
+      var menu = document.querySelector('.finding-menu:popover-open');
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));
+      return !menu.matches(':popover-open') && document.activeElement === menuTrigger;
+    })()""")
+    window.evaluate_js("delete window.menuTrigger")
+
+
+def _check_export_controls(window, wait):
+    # Exercise the visible action without opening native dialogs or creating files.
+    window.evaluate_js("""window.savedExport = window.pywebview.api.export;
+      window.exportCalls = [];
+      window.pywebview.api.export = function (generation, format) {
+        exportCalls.push(format);
+        return Promise.resolve(format === 'pdf' ?
+          {ok: false, error: {message: 'Synthetic PDF export failure.'}} :
+          {ok: true, data: {cancelled: true}});
+      };""")
+    try:
+        assert window.evaluate_js("document.getElementById('review-gate-hint').textContent === 'Review confirmed.'")
+        for fmt in ('pdf', 'docx', 'txt'):
+            window.evaluate_js(f"document.querySelector('input[name=export-format][value={fmt}]').click(); document.getElementById('btn-export').click()")
+            wait("!document.getElementById('btn-export').disabled")
+            if fmt == 'pdf':
+                assert window.evaluate_js("!document.getElementById('export-error').hidden && document.getElementById('export-error').textContent === 'Synthetic PDF export failure.'")
+            else:
+                assert window.evaluate_js("document.getElementById('export-error').hidden && document.getElementById('export-status').textContent.includes('cancelled')")
+        assert window.evaluate_js("window.exportCalls") == ['pdf', 'docx', 'txt']
+        assert window.evaluate_js("document.getElementById('chk-review-confirmed').checked && document.getElementById('export-gate-hint').textContent === 'Ready to export.'")
+    finally:
+        window.evaluate_js("window.pywebview.api.export = window.savedExport; delete window.savedExport; delete window.exportCalls")
+
+
 def _check_text_navigation(window, service, wait):
     # Repeated values in one unit and a distant unit must remain distinct targets.
     sample = "Ref: \U0001f4c4000011112222 and 000011112222\n" + "Synthetic filler\n" * 160 + "Ref: 000011112222"
+    window.evaluate_js(f"window.__privataphSubmitForTest({json.dumps(sample)})")
+    wait("window.__PRIVATAPH_STATE__.reviewLoaded && window.__PRIVATAPH_STATE__.findingCount === 3")
+    generation = service._generation
+    before = service.get_review(generation)
+    _check_finding_menu(window)
+    window.evaluate_js("document.getElementById('btn-close-doc').click()")
+    wait("!window.__PRIVATAPH_STATE__.reviewLoaded")
     window.evaluate_js(f"window.__privataphSubmitForTest({json.dumps(sample)})")
     wait("window.__PRIVATAPH_STATE__.reviewLoaded && window.__PRIVATAPH_STATE__.findingCount === 3")
     generation = service._generation
@@ -34,19 +122,21 @@ def _check_text_navigation(window, service, wait):
             !document.querySelector('tr.finding-active .finding-active-label').hidden &&
             rect.top >= box.top && rect.bottom <= box.bottom && rect.top >= 0 && rect.bottom <= innerHeight &&
             getComputedStyle(mark).outlineStyle === 'solid' &&
-            document.getElementById('btn-export-txt').disabled &&
+            document.getElementById('btn-export').disabled &&
             !document.getElementById('chk-review-confirmed').checked;
         }})()""")
     assert service.get_review(generation) == before
     assert window.evaluate_js("document.querySelectorAll('.preview-line')[0].textContent.includes('📄000011112222 and 000011112222')")
     window.evaluate_js("document.getElementById('chk-review-confirmed').click(); document.getElementById('btn-confirm-review').click()")
-    wait("!document.getElementById('btn-export-txt').disabled")
+    wait("!document.getElementById('btn-export').disabled")
     confirmed = service.get_review(generation)
+    _check_export_controls(window, wait)
     window.evaluate_js("document.querySelectorAll('.show-in-text')[2].click()")
     assert service.get_review(generation) == confirmed
-    assert window.evaluate_js("!document.getElementById('btn-export-txt').disabled && document.getElementById('chk-review-confirmed').checked")
+    assert window.evaluate_js("!document.getElementById('btn-export').disabled && document.getElementById('chk-review-confirmed').checked")
     window.evaluate_js("window.__privataphSubmitForTest('Mobile: 09001112222')")
     wait(f"window.__PRIVATAPH_STATE__.reviewLoaded && window.__PRIVATAPH_STATE__.generation > {generation}")
+    assert window.evaluate_js("document.getElementById('export-error').hidden && document.getElementById('export-status').textContent === '' && document.getElementById('btn-export').disabled")
     window.evaluate_js("window.oldFindingButton.click(); delete window.oldFindingButton")
     assert window.evaluate_js("document.querySelectorAll('.finding-active').length === 0 && document.getElementById('active-finding-status').textContent === ''")
     window.evaluate_js("document.querySelector('.show-in-text').click(); document.getElementById('btn-close-doc').click()")
@@ -184,12 +274,26 @@ def _run_viewer_check(source):
             else:
                 assert "8 could not be mapped" in status
             assert window.evaluate_js("document.getElementById('btn-docx-prev').disabled && !document.getElementById('btn-docx-next').disabled")
-            assert window.evaluate_js("document.getElementById('btn-export-txt').disabled")
+            assert window.evaluate_js("document.getElementById('btn-export').disabled")
             for width, height in ((1120, 740), (880, 600)):
                 window.resize(width, height)
                 time.sleep(0.15)
                 assert window.evaluate_js("document.getElementById('docx-page-image').clientWidth <= document.getElementById('docx-page-view').clientWidth")
                 assert window.evaluate_js("document.documentElement.scrollWidth <= window.innerWidth + 1")
+                _check_finding_menu(window)
+                assert window.evaluate_js("""(() => {
+                  const panel = document.getElementById('panel-review');
+                  const previews = panel.querySelector('.review-grid');
+                  const first = previews.querySelector('.card');
+                  const confirmation = panel.querySelector('.review-step');
+                  const selector = panel.querySelector('.export-format-options .segmented-options');
+                  const action = document.getElementById('btn-export');
+                  return getComputedStyle(panel).rowGap === '24px'
+                    && getComputedStyle(previews).gap === '16px'
+                    && Math.abs(confirmation.getBoundingClientRect().left - first.getBoundingClientRect().left - 25) < 1
+                    && Math.abs(selector.getBoundingClientRect().bottom - action.getBoundingClientRect().bottom) < 1
+                    && document.getElementById('panel-automata').hidden;
+                })()""")
                 if os.environ.get("PRIVATAPH_PREVIEW_UI_REVIEW") == "1":
                     window.evaluate_js("document.getElementById('docx-preview-tools').scrollIntoView({block:'start'})")
                     print(json.dumps({"review_size": [width, height]}), flush=True)
@@ -219,7 +323,7 @@ def _run_viewer_check(source):
             assert window.evaluate_js("!document.getElementById('docx-page-view').hidden")
             assert len(calls) == 1
             window.evaluate_js("document.getElementById('chk-review-confirmed').click(); document.getElementById('btn-confirm-review').click()")
-            wait("!document.getElementById('btn-export-txt').disabled")
+            wait("!document.getElementById('btn-export').disabled")
             window.evaluate_js("document.getElementById('btn-docx-prev').click()")
             wait("document.getElementById('docx-page-count').textContent === 'Page 1 of 2'")
             page_started.clear()

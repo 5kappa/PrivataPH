@@ -512,7 +512,8 @@ def test_cross_format_export_font_coverage_and_sanitized_boundary(
         # 5. UI HTML includes PDF controls cleanly without external URLs
         html = build_direct_html()
         assert 'id="btn-open-pdf"' in html
-        assert 'id="btn-export-pdf"' in html
+        assert 'id="btn-export"' in html
+        assert 'name="export-format" value="pdf"' in html
 
         # 6. Zero raw PII leaked in logs
         assert "000-111-222" not in caplog.text

@@ -11,30 +11,13 @@
 <body>
   <header class="app-header">
     <div class="header-top">
-      <div>
-        <h1>PrivataPH</h1>
-        <p class="subtitle">Local-first Philippine identifier redaction using formally constructed finite automata</p>
+      <span class="app-name">[ PrivataPH ]</span>
+      <div id="workspace-tabs" class="workspace-tabs" role="tablist" aria-label="Workspace">
+        <span class="workspace-indicator" aria-hidden="true"></span>
+        <button id="tab-btn-review" type="button" role="tab" aria-selected="true" aria-controls="panel-review" tabindex="0" class="tab-btn active">Review</button>
+        <button id="tab-btn-automata" type="button" role="tab" aria-selected="false" aria-controls="panel-automata" tabindex="-1" class="tab-btn">Automata</button>
       </div>
-      <div class="catalog-meta">
-        <span>Catalog: <code id="meta-catalog-version">-</code></span>
-        <span>Compiler: <code id="meta-compiler-version">-</code></span>
-        <span>Session Gen: <code id="meta-generation">0</code></span>
-        <span>Status: <strong id="meta-status-badge" class="badge badge-idle">IDLE</strong></span>
-      </div>
-    </div>
-
-    <div class="toolbar">
-      <div class="tab-bar" role="tablist" aria-label="Workspace Views">
-        <button id="tab-btn-review" type="button" role="tab" aria-selected="true" aria-controls="panel-review" class="tab-btn active">Review &amp; Redact</button>
-        <button id="tab-btn-automata" type="button" role="tab" aria-selected="false" aria-controls="panel-automata" class="tab-btn">Automata Walkthrough &amp; Trace</button>
-      </div>
-      <div class="action-bar">
-        <button id="btn-open-file" type="button">Open UTF-8 TXT…</button>
-        <button id="btn-open-pdf" type="button">Open PDF…</button>
-        <button id="btn-open-docx" type="button">Open DOCX…</button>
-        <button id="btn-cancel-op" type="button" disabled>Cancel</button>
-        <button id="btn-close-doc" type="button" disabled>Close Document</button>
-      </div>
+      <span class="session-status">Status: <strong id="meta-status-badge" class="badge badge-idle">IDLE</strong></span>
     </div>
   </header>
 
@@ -45,21 +28,50 @@
   <main class="main-shell">
     <!-- REVIEW TAB -->
     <section id="panel-review" role="tabpanel" aria-labelledby="tab-btn-review">
-      <div class="card input-card">
-        <div class="card-header">
-          <h2>1. Paste Plain Text, Open UTF-8 TXT, PDF, or DOCX</h2>
-          <span id="limits-hint" class="muted">Local ephemeral session — nothing is uploaded or saved to browser storage.</span>
+      <section class="input-section" aria-labelledby="input-heading">
+        <div class="input-intro">
+          <h1 id="input-heading">Catch and redact PII before sharing your documents.</h1>
+          <p>Processed locally on your device.</p>
         </div>
-        <label for="paste-input" class="sr-only">Paste document text</label>
-        <textarea id="paste-input" rows="5" placeholder="Paste plain text here (e.g., TIN, PhilSys PCN, SSS, PhilHealth PIN, Pag-IBIG MID, or PH Mobile numbers)..."></textarea>
-        <div class="input-actions">
-          <button id="btn-analyze-paste" type="button" class="primary">Analyze Pasted Text</button>
-          <button id="btn-clear-paste" type="button">Clear Input Box</button>
-          <span id="op-progress-text" class="muted">Ready.</span>
+        <div class="input-format-row">
+          <fieldset class="format-options">
+            <legend>Document format</legend>
+            <div class="segmented-options">
+              <label><input type="radio" name="input-format" value="txt" checked><span>TXT</span></label>
+              <label><input type="radio" name="input-format" value="docx"><span>DOCX</span></label>
+              <label><input type="radio" name="input-format" value="pdf"><span>PDF</span></label>
+            </div>
+          </fieldset>
+          <div class="action-bar">
+            <button id="btn-cancel-op" type="button" disabled>Cancel</button>
+            <button id="btn-close-doc" type="button" disabled>Close Document</button>
+          </div>
         </div>
-      </div>
+        <fieldset id="text-input-options" class="text-input-options">
+          <legend class="sr-only">TXT input method</legend>
+          <label><input type="radio" name="input-method" value="file" checked> Choose file</label>
+          <label><input type="radio" name="input-method" value="paste"> Paste text</label>
+        </fieldset>
+        <div id="file-input-area" class="file-input-area" aria-describedby="limits-hint">
+          <h2 id="file-input-title">Choose a TXT document</h2>
+          <p id="file-input-description">Select a UTF-8 text file from your device.</p>
+          <button id="btn-open-file" type="button" class="primary">Choose TXT file…</button>
+          <button id="btn-open-docx" type="button" class="primary" hidden>Choose DOCX file…</button>
+          <button id="btn-open-pdf" type="button" class="primary" hidden>Choose PDF file…</button>
+          <p id="limits-hint" class="muted"></p>
+        </div>
+        <div id="paste-input-area" hidden>
+          <label for="paste-input">Document text</label>
+          <textarea id="paste-input" rows="7" placeholder="Paste the text you want to review…"></textarea>
+          <div class="input-actions">
+            <button id="btn-analyze-paste" type="button" class="primary">Analyze text</button>
+            <button id="btn-clear-paste" type="button">Clear text</button>
+          </div>
+        </div>
+        <span id="op-progress-text" class="input-progress" role="status"></span>
+      </section>
 
-      <div id="warnings-card" class="card warnings-card" hidden>
+      <div id="warnings-card" class="card warnings-card" tabindex="-1" hidden>
         <h2>Coverage &amp; Import Warnings</h2>
         <ul id="warnings-list" class="warnings-list"></ul>
       </div>
@@ -67,7 +79,7 @@
       <div class="review-grid">
         <section class="card" aria-label="Normalized Input Preview">
           <div class="card-header">
-            <h2>2. Input preview</h2>
+            <h2 class="section-heading">Input Preview</h2>
             <span id="review-source-meta" class="muted">No active document</span>
           </div>
           <div id="docx-preview-tools" class="docx-preview-tools" hidden>
@@ -92,7 +104,7 @@
 
         <section class="card" aria-label="Sanitized Output Preview">
           <div class="card-header">
-            <h2>3. Sanitized Logical Preview</h2>
+            <h2 class="section-heading">Sanitized Logical Preview</h2>
             <span id="review-counts" class="muted">0 findings</span>
           </div>
           <div id="sanitized-preview" class="text-preview" tabindex="0">No sanitized preview yet.</div>
@@ -101,10 +113,10 @@
 
       <p id="docx-preview-note" class="muted" hidden>Extracted text shows paragraphs and tables. Original pages show the document layout and may include material outside detection coverage.</p>
 
-      <section class="card" aria-label="Reviewable Findings">
+      <section class="card findings-card" aria-label="Reviewable Findings">
         <div class="card-header">
-          <h2>4. Reviewable Findings (Read-Only, All Accepting Formats Preserved)</h2>
-          <span class="muted">Masking uses [REDACTED] for all format-and-boundary matches; labels refine classification only.</span>
+          <h2 class="section-heading">Reviewable Findings</h2>
+          <span class="muted">Masking uses [REDACTED] for all matches.</span>
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -115,59 +127,101 @@
                 <th>Possible Format Matches (All Tags)</th>
                 <th>Classification</th>
                 <th>Evidence</th>
-                <th>Mask</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody id="findings-tbody">
-              <tr><td colspan="7" class="muted">No findings yet.</td></tr>
+              <tr><td colspan="6" class="muted">No findings yet.</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <section class="card export-gate-card" aria-label="Review Confirmation and Export Gate">
-        <h2>5. Informed Review Confirmation &amp; Non-Destructive Export</h2>
-        <div class="gate-controls">
+      <section class="export-gate-card" aria-labelledby="review-export-heading">
+        <h2 id="review-export-heading" class="section-heading">Review and export</h2>
+        <div class="review-step">
+          <h3>1. Confirm your review</h3>
           <label class="checkbox-row">
             <input id="chk-review-confirmed" type="checkbox" disabled>
             <span>I have reviewed all findings, possible format matches, and any coverage warnings above.</span>
           </label>
-          <button id="btn-confirm-review" type="button" disabled>Confirm Review</button>
-          <button id="btn-export-txt" type="button" class="primary" disabled>Export Sanitized TXT…</button>
-          <button id="btn-export-pdf" type="button" class="primary" disabled>Export Sanitized PDF…</button>
-          <button id="btn-export-docx" type="button" class="primary" disabled>Export Sanitized DOCX…</button>
+          <div class="confirmation-actions">
+            <button id="btn-confirm-review" type="button" aria-describedby="review-gate-hint" disabled>Confirm review</button>
+            <span id="review-gate-hint" class="muted" role="status">Analyze a document to begin review.</span>
+            <a id="review-warnings-link" href="#warnings-card" hidden>Review warnings</a>
+          </div>
+          <p id="review-error" class="gate-error" role="alert" hidden></p>
         </div>
-        <div id="export-receipt-box" class="receipt-box" hidden></div>
+        <div class="export-step">
+          <h3>2. Export a redacted copy</h3>
+          <p class="muted export-description">Creates a new redacted file. Your original stays unchanged.</p>
+          <div class="export-actions">
+            <fieldset class="export-format-options" aria-describedby="export-gate-hint">
+              <legend>Output format</legend>
+              <div class="segmented-options">
+                <label><input type="radio" name="export-format" value="txt" checked><span>TXT</span></label>
+                <label><input type="radio" name="export-format" value="pdf"><span>PDF</span></label>
+                <label><input type="radio" name="export-format" value="docx"><span>DOCX</span></label>
+              </div>
+            </fieldset>
+            <button id="btn-export" type="button" class="primary" aria-describedby="export-gate-hint" disabled>Export…</button>
+          </div>
+          <p id="export-gate-hint" class="muted">Complete review confirmation to export.</p>
+          <p id="export-status" role="status"></p>
+          <p id="export-error" class="gate-error" role="alert" hidden></p>
+          <div id="export-receipt-box" class="receipt-box" role="status" hidden></div>
+        </div>
       </section>
     </section>
 
     <!-- AUTOMATA TAB -->
     <section id="panel-automata" role="tabpanel" aria-labelledby="tab-btn-automata" hidden>
-      <div class="card automata-controls-card">
+      <section class="card automata-controls-card" aria-labelledby="automata-explorer-heading">
+        <h2 id="automata-explorer-heading" class="section-heading">Automata explorer</h2>
+        <p class="explorer-intro muted">Explore how identifier patterns become recognition machines.</p>
         <div class="automata-selectors">
-          <label>
-            Pattern / Machine:
+          <label for="select-pattern">Identifier family
             <select id="select-pattern"></select>
           </label>
-          <label>
-            Compilation Stage:
-            <select id="select-stage">
-              <option value="epsilon_nfa">1. Thompson ε-NFA</option>
-              <option value="dfa">2. Determinized DFA (Subset)</option>
-              <option value="completed_dfa">3. Completed DFA (Dead State)</option>
-              <option value="minimized_dfa" selected>4. Minimized Tagged DFA</option>
+          <label for="select-stage">Construction stage
+            <select id="select-stage" aria-describedby="stage-explanation">
+              <option value="epsilon_nfa">Thompson ε-NFA</option>
+              <option value="dfa">Determinized DFA</option>
+              <option value="completed_dfa">Completed DFA</option>
+              <option value="minimized_dfa" selected>Minimized DFA</option>
             </select>
           </label>
         </div>
-        <div id="pattern-meta-summary" class="meta-strip">Loading pattern metadata…</div>
-        <div id="pipeline-summary-strip" class="pipeline-strip"></div>
-      </div>
+        <p id="stage-explanation" class="stage-explanation" role="status"></p>
+        <details id="pattern-definitions" class="automata-reference">
+          <summary>Pattern definitions</summary>
+          <div class="reference-table-wrap">
+            <table class="data-table pattern-definitions-table">
+              <caption class="sr-only">Variants and expressions for the selected identifier family</caption>
+              <thead><tr><th scope="col">Variant</th><th scope="col">Expression</th></tr></thead>
+              <tbody id="pattern-definitions-body"></tbody>
+            </table>
+          </div>
+          <p id="pattern-max-length" class="muted"></p>
+          <p id="pattern-context-labels" class="muted"></p>
+        </details>
+        <details id="construction-statistics" class="automata-reference">
+          <summary>Construction statistics</summary>
+          <div class="reference-table-wrap">
+            <table class="data-table construction-statistics-table">
+              <caption class="sr-only">Machine sizes across construction stages</caption>
+              <thead><tr><th scope="col">Stage</th><th scope="col">States</th><th scope="col">Transitions</th></tr></thead>
+              <tbody id="construction-statistics-body"></tbody>
+            </table>
+          </div>
+          <p id="minimization-summary" class="muted"></p>
+        </details>
+      </section>
 
       <div class="automata-grid">
         <section id="automaton-graph-card" class="card" aria-label="Automaton Graph">
           <div class="card-header">
-            <h2 id="graph-title">Automaton Diagram</h2>
+            <h2 id="graph-title" class="section-heading">Automaton Diagram</h2>
             <span id="graph-counts" class="muted">-</span>
           </div>
           <div id="graph-suppressed-notice" class="banner banner-info" hidden></div>
@@ -237,7 +291,7 @@
 
         <aside class="card" aria-label="Bounded Runtime Trace">
           <div class="card-header">
-            <h2>Bounded Runtime Trace</h2>
+            <h2 class="section-heading">Bounded Runtime Trace</h2>
             <span id="trace-machine-badge" class="muted">No active trace</span>
           </div>
           <div class="trace-selector-row">
@@ -269,7 +323,7 @@
 
       <section class="card" aria-label="Bounded Transition Table">
         <div class="card-header">
-          <h2>Transition Table</h2>
+          <h2 class="section-heading">Transition Table</h2>
           <span id="table-counts" class="muted">-</span>
         </div>
         <div class="table-wrap table-wrap-sm">
@@ -292,6 +346,7 @@
   <footer class="app-footer">
     <p id="privacy-notice-text"></p>
     <p id="privacy-supporting-text" class="muted"></p>
+    <p class="footer-repository"><a href="https://github.com/5kappa/PrivataPH" target="_blank" rel="noopener noreferrer">View PrivataPH on GitHub</a></p>
   </footer>
 
 <script>

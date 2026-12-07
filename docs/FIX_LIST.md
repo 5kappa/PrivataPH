@@ -1,7 +1,7 @@
 # PrivataPH Prototype Fix List
 
 - **Created:** 2026-12-06
-- **Updated:** 2026-12-07
+- **Updated:** 2026-12-08
 - **Status:** Items 1–4 resolved and verified. F2 and F3's approved diagram QoL controls are implemented and functionally accepted by the user; separate manual keyboard walkthroughs remain unrecorded. The other 9 UI findings remain open; overlapping F3 work does not automatically complete them.
 
 This list records problems and proposed next steps. The [PRD](PRD.md) and
@@ -250,6 +250,123 @@ The original structural-preview change alone did not resolve F2. The later
 finding-navigation implementation and its acceptance are recorded in 5.1 below;
 the other 10 critique findings are not resolved by preview work.
 
+**Approved main-page top-section cleanup (2026-12-07):** The user selected this
+small slice before export-gate guidance. Preserve the existing visual identity
+and keep the Automata workspace, findings, warning/review/export gates, source
+protection, and session cleanup intact. This does not close the critique findings.
+
+- Slice 1 implemented, awaiting user visual verification: compact application
+  bar with Review/Automata tabs and sliding selection indicator; keyboard tab
+  navigation; approved introduction and scope/local
+  processing support text; TXT/DOCX/PDF format choices and TXT file/paste modes.
+  Follow-up: Cancel and Close Document sit to the right of the document format
+  selector (wrapping on narrow widths); Session details has been removed.
+  Follow-up: the four Review section headings are larger and unnumbered, and
+  the redundant findings subtitle is removed. Privacy notices now sit in an
+  unboxed page footer with a top divider; notice content is preserved.
+  Existing native file buttons remain functional and start analysis immediately,
+  explicitly disclosed in the input area. No working drop target is claimed.
+- Slice 2 pending: validated desktop drag-and-drop, selected-file summary with
+  replace/remove, and a separate Analyze action for files. Automatically select
+  the matching format when another supported format is dropped. Reveal review
+  results only for ready analysis and clear stale results on input replacement.
+- Screenshot-free verification for slice 1: JavaScript syntax and diff checks;
+  assert-based Node checks of all six format/method combinations and workspace
+  keyboard navigation; retained existing unique element IDs; targeted export,
+  TXT integration, and import-boundary regressions (`25 passed`). No application
+  visual inspection, screenshots, full-suite run, or visual acceptance claimed.
+
+**Warm-red palette implementation (2026-12-07):** Applied the eight color roles
+from [DESIGN.md](DESIGN.md) to the shared Review/Automata stylesheet: white panels
+and previews, warm canvas/charcoal text, red primary actions, blush selection,
+red links/focus/native slider accents, stronger neutral interactive outlines,
+and explicit disabled colors without whole-button opacity. Existing semantic
+information, warning, success, finding-highlight and graph direction/trace colors
+are preserved; local errors reuse the existing dark-crimson text. Layout, control
+behavior, core algorithms and session/export safety are unchanged. Atkinson fonts
+remain documented but are not installed or applied by this color-only pass.
+
+Verification: all eight palette tokens match DESIGN.md. Measured sRGB contrast is
+5.36:1 white-on-accent, 7.24:1 white-on-hover, 4.66:1 accent-on-selection,
+5.60:1 secondary-on-canvas, and 3.82:1 control-outline-on-white. Seven targeted
+files pass (`39 passed`, 38.15 s): graph controls, original-page viewer,
+structural DOCX previews, export worker, and TXT/PDF/DOCX pipelines. The graph
+regression additionally checks computed colors for both workspaces, neutral
+disabled buttons, outlines, slider accents and preserved info/error treatment;
+it was rerun after the final textarea-color adjustment. Existing graph identity,
+trace, finding navigation, review/export gates and cleanup cases remain intact.
+No screenshots or autonomous application visual inspection. User visual acceptance,
+full-suite and screen-reader verification remain pending.
+
+**Atkinson typography implementation (2026-12-07):** Applied Atkinson Hyperlegible
+Next at actual variable weight 700 to headings and existing semantic emphasis;
+body/control text uses original Atkinson Hyperlegible Regular at weight 400,
+without synthesized semibold. Technical monospace and Noto Sans document-export
+fonts, type sizes, layout, colors, diagram behavior and safety gates are retained.
+Fonts and both licenses are bundled locally with pinned provenance/checksums;
+the direct-HTML builder embeds their bytes without a font server or runtime
+external font requests. Both files cover the Latin checks but lack epsilon and
+right-arrow; the documented system fallback remains, with Segoe UI coverage
+verified on the development Windows installation.
+
+Verification: `41 passed` (38.46 s) across UI-font embedding/license/coverage,
+graph controls, original-page viewer, structural DOCX previews, export worker and
+TXT/PDF/DOCX pipelines. WebView2 assertions wait for both actual font faces to
+load and check heading/body/control family/weight plus retained monospace text.
+The type detector reports four existing Consolas references outside its structured
+font tokens; these are explained by DESIGN.md's explicit technical-font retention,
+not replacements to make during this pass. No new dependency or font-package
+installation, no screenshots, no autonomous application visual inspection.
+Full-suite, user visual acceptance and assistive-technology checks remain pending.
+
+**Spacing/alignment refinement (2026-12-08):** Applied the shared spacing roles
+recorded in [DESIGN.md](DESIGN.md): 8px controls, 16px related groups and 24px
+sections, retaining 24px panel insets and existing page gutters. Removed stacked
+card margins, aligned Review's unboxed confirmation/export content and selector
+rows, matched Automata selector widths, and put Appearance sliders on a responsive
+grid. Diagram/trace align at the top without forcing the trace panel to fill the
+diagram's height. Preserve graph height, all controls and readings, document
+content, findings, core behavior, gates and session cleanup.
+
+Verification: screenshot-free checks across UI fonts, graph controls, original-page
+viewer, structural DOCX previews, export worker, and TXT/PDF/DOCX pipelines pass
+(`41 passed`, 37.47 s). New geometry assertions at 1120x740 and 880x600 check
+section/grid gaps, equal selector widths, panel insets, unboxed confirmation
+alignment, export-action alignment, and no page-level horizontal overflow.
+Impeccable's layout detector reports no findings. No screenshots, autonomous
+application visual inspection, full-suite run or screen-reader acceptance claimed.
+User visual verification remains pending; this does not close unrelated findings.
+
+**Native TXT chooser fix (2026-12-08):** The Choose TXT file action reached the
+bridge, but pywebview 6.2.1 rejected the hyphenated native filter description
+`UTF-8 Text Files (*.txt)` before opening a dialog. Changed the three shared
+TXT filter labels (TXT-only open, all-supported open and TXT save) to
+`UTF8 Text Files (*.txt)`. File extensions, UTF-8 validation, native dialog flow,
+review/export gates and source safety are unchanged.
+
+A regression using pywebview's real filter parser reproduced four failures before
+the change (TXT open, all-supported open, TXT save and TXT cancellation), with
+PDF/DOCX filter cases already passing. After the fix, parser, bridge, TXT pipeline
+and export-worker checks pass: `36 passed, 3 deselected` (5.90 s). The static offline
+HTML check now allows the approved explicit repository-navigation anchor and the
+two embedded font data URLs while still rejecting external resource references.
+The built-in self-test and interactive-launch tests were excluded from this final
+run. An earlier mistakenly selected self-test performed an in-memory render
+capture, contrary to the session constraint; no further capture-based checks were
+run. User verification of the actual native chooser remains pending. Full suite
+was not run.
+
+**Pre-commit verification (2026-12-08):** The final UI state passes the ten
+targeted test files for native filters, bundled fonts, graph controls, original-page
+viewer, structural DOCX previews, export worker, bridge/static offline HTML, and
+TXT/PDF/DOCX pipelines: `53 passed, 3 deselected` (41.56 s). The selection excludes
+`live_app_self_test`, `interactive_launch` and `interactive_sigint`; no new
+screenshot capture was performed. JavaScript syntax and authored-file whitespace
+checks pass; two upstream license-line trailing spaces are preserved verbatim.
+Full-suite, screen-reader and separate manual keyboard acceptance remain
+unrecorded. Drag-and-drop and separate file selection/Analyze are still follow-up
+work; the native file picker continues to start analysis immediately.
+
 **Recommended next work:** Finish the remaining F2/F3 manual keyboard checks and
 review the implemented diagram QoL changes, then proceed to the next UI finding.
 Continue with export guidance and recovery, accessibility, and remaining clarity/navigation fixes. The graph
@@ -416,6 +533,27 @@ state, link to outstanding warnings where applicable, and update the explanation
 as conditions change. Verify each gate state with synthetic inputs. Explanations
 must not weaken mandatory review or make blocking warnings overridable.
 
+**Approved review/export layout (2026-12-07):** Implemented two steps (side by side on wider screens, stacked below 760px):
+Confirm your review (full-width review statement and checkbox, then confirmation
+button with current prerequisite guidance) and Export a redacted copy (TXT/PDF/DOCX
+selector and one Export action). Blocking warnings remain non-overridable;
+outstanding warnings have a focusable Review warnings link. Confirmation status
+and local errors remain beside their controls. The section sits directly on the
+page background, without a card border or white panel. Successful confirmation locks the
+checkbox and confirmation action; export still uses the existing service gates.
+
+Screenshot-free verification: eight assert-based Node gate scenarios cover no
+review, blocking warnings, missing acknowledgements, unchecked/ready confirmation,
+confirmed review and pending export. JavaScript syntax/diff checks and the viewer,
+structural preview, export-worker, TXT/PDF/DOCX pipeline files pass (`38 passed`,
+33.96 s). Viewer cases exercise all three format choices through the single export
+button with synthetic cancellation/error responses, retained review and retry,
+and feedback clearing on replacement. Existing pipeline regressions verify real
+sanitized exports, source safety, warnings and cleanup. The built-in self-test
+caller was updated for the single action but was not run because it captures an
+application screenshot. Full-suite and user visual/assistive-technology acceptance
+remain unverified; F6 is not marked complete.
+
 ### 5.4. Local export errors and recovery — F11, P2
 
 - [ ] Present actionable export errors where the export action is visible.
@@ -430,6 +568,15 @@ or provide a clearly linked, focused error summary that preserves context.
 Offer retry or TXT fallback only when supported by the existing failure state.
 Verify a failed export while scrolled to the controls, keyboard discovery of the
 message, retained reviewed content, and a successful recovery.
+
+**Review/export layout follow-up (2026-12-07):** Export errors, cancellation
+feedback and the receipt now appear beside the export action. Failed attempts
+retain the confirmed review and format selection, allowing retry or manually
+choosing TXT through the same gated operation. Review-confirmation errors are
+also local. New error elements use alert semantics, while status/receipt elements
+use status semantics. The targeted verification in 5.3 covers format routing and
+local error/cancel/retry behavior; user visual and screen-reader checks remain
+pending, so F11 is not marked complete.
 
 ### 5.5. Accessible status announcements — F5, P2
 
@@ -485,6 +632,30 @@ and Possible identifier formats, and decide where exact tags/codes belong.
 Clarify normalization and ambiguity without implying that every match proves
 issuance or that a reviewer can suppress mandatory masking.
 
+**Findings layout discussion (2026-12-07):** A responsive list with all technical
+details visible was tried and then reverted at the user's request because it
+used too much vertical space. The original seven-column table is restored.
+Continue with a compact table approach; all details should remain visible.
+Earlier list-specific verification does not establish acceptance of a replacement.
+
+**Compact-table follow-up (2026-12-07):** User approved retaining the table,
+removing the constant Mask column (the shared `[REDACTED]` policy remains stated
+above it), and moving each finding's actions into a labeled three-dot menu.
+Implemented with native top-layer popovers to escape the table's scroll clipping.
+The same page/text/trace handlers and page-jump disabled reasons remain in use.
+Menus support arrow keys, Home/End, Escape/Tab dismissal, focus restoration,
+and native outside-click dismissal; document clearing, re-render, workspace
+changes, scrolling outside the menu, and resize close the active menu.
+
+Screenshot-free verification: JavaScript syntax and diff checks pass. Viewer,
+export-worker and TXT integration checks pass (`26 passed`, 21.88 s) using
+`tests/test_docx_pdf_preview_ui.py`, `tests/test_export_worker.py`, and
+`tests/test_phase3b_txt_pipeline_and_integration.py`. Viewer assertions cover
+six-column rows, action labeling, keyboard focus/navigation/dismissal, viewport
+placement at 1120×740 and 880×600, disabled jump explanations, action execution,
+and retained finding navigation/cleanup. No screenshots or human visual acceptance
+claimed; user visual review remains pending. The full suite was not rerun.
+
 **Done when:** A first-time reviewer can explain what was matched, what was
 masked, and what remains uncertain, while all accepting formats and supported
 classification evidence remain available.
@@ -501,7 +672,31 @@ expression paragraph competes with the graph and trace.
 **Discussion required:** Choose what a student should learn at each stage,
 which explanation is visible by default, and which exact values/expressions
 appear on demand. Coordinate the terminology with 5.8 and the visible machine
-context with 5.2. No tutorial flow or disclosure model is accepted yet.
+context with 5.2. Trace teaching depth remains open; the approved explorer-header
+slice below covers stage explanations and reference disclosure only.
+
+**Approved explorer-header slice (2026-12-07):** Implemented an Automata explorer
+heading and purpose statement, Identifier family and Construction stage selectors,
+and one plain explanation of the selected stage. Combined minimized DFA remains
+the default; its family option reads All supported identifiers. Pattern definitions
+and Construction statistics are native expandable references, both initially
+collapsed. Definitions retain every variant ID/expression, maximum match length,
+and per-family context labels; the combined view directs users to select a family
+for context labels. Statistics retain every stage's state/transition counts and
+minimization results, with the selected stage marked in text. Disclosure state
+persists while changing the displayed reference. Existing machine identities,
+diagram controls, trace correspondence, suppression limits and transition table
+remain in place. No broader trace tutorial has been implemented.
+
+Verification: `node --check privataph/ui/assets/app.js`, `git diff --check`, and
+`.\.venv\Scripts\python.exe -m pytest tests/test_graph_controls.py -q` pass
+(`1 passed`, 8.58 s). The screenshot-free WebView2 regression compares definitions,
+context labels, length/count values and selected statistics for all seven family
+views across all four stages, checks initial collapsed/retained open state, and
+retains the existing diagram-control, trace-identity, sizing, selection, suppressed
+view and cleanup checks. No application screenshots or autonomous visual review;
+user visual verification remains pending. Full-suite and screen-reader checks
+were not run. This slice does not close F9's remaining trace-explanation work.
 
 **Done when:** A student can explain one selected recognition step and stage
 transformation using contextual guidance, then inspect the exact formal values.

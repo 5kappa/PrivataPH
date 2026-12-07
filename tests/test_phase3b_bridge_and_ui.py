@@ -121,12 +121,18 @@ def test_direct_html_is_100_percent_offline_and_vendor_licenses_recorded() -> No
     assert not re.search(r"<link[^>]+href\s*=", lower)
     assert not re.search(r"<img[^>]+src\s*=", lower)
 
-    # Strip vendored Cytoscape bundle comments to verify our wrapper HTML/CSS/JS has zero URLs.
+    # The explicit repository navigation link is allowed; runtime resources stay offline.
     cytoscape_js = CYTOSCAPE_JS.read_text(encoding="utf-8")
     wrapper_only = html.replace(cytoscape_js, "").lower()
+    wrapper_only = re.sub(
+        r'<a\b[^>]* href="https://github\.com/5kappa/privataph"[^>]*>',
+        "<a>", wrapper_only,
+    )
     assert "http://" not in wrapper_only
     assert "https://" not in wrapper_only
-    assert "url(" not in wrapper_only
+    font_urls = re.findall(r"url\(([^)]+)\)", wrapper_only)
+    assert len(font_urls) == 2
+    assert all(value.startswith('"data:font/ttf;base64,') for value in font_urls)
 
     assets_doc = ASSETS_MD.read_text(encoding="utf-8")
     assert "Cytoscape.js" in assets_doc
