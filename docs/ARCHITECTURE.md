@@ -52,6 +52,13 @@ The initial supported platform is Windows 11 x64. Treat Windows 10 as untested r
 - **Finding labels:** show every accepting type as a possible format match and show any specific supported classification separately. Findings are read-only; the initial review screen does not introduce a control for unmasking accepted matches.
 - **Export:** show the review view, require explicit confirmation and required warning acknowledgements, then let Python present the destination dialog. A blocking warning keeps export disabled.
 
+The runtime trace panel presents scope and playback controls, the dimming option,
+a Step/Input/Action list, then a separate selected-step detail grid. The list owns
+step numbers, consumed input and actions; the details own DFA/symbol/controller
+transitions, buffer length, accepting tags and source location. Native row buttons
+support keyboard selection, and playback keeps the active row visible by scrolling
+only the list. No explanatory paragraph separates the list from the details.
+
 Use visible text labels, keyboard-operable controls, and symbols or text in addition to color. Display progress by stage and available counts; do not invent completion percentages for opaque parser calls.
 
 Cytoscape renders graph data produced by Python. It does not construct the academic automata or perform recognition. Bind each trace to its actual machine and state IDs; never relabel combined-machine states as if they belonged to an independently compiled selected-pattern graph. When a combined graph is too large, show its bounded table/summary. [Cytoscape.js documentation](https://js.cytoscape.org/)
@@ -80,6 +87,11 @@ The following pins were resolved in Phase 0 and verified across Phases 0–6 on 
 The checked-in lock includes resolved transitive dependencies, including Python.NET, and passed import, UI, and fixture checks. For future updates, let uv resolve transitive dependencies and validate the resulting lock with the relevant checks before committing it. Packaging checks are not a prerequisite; do not hand-pin transitive packages independently. Use `uv sync --locked` for repeatable development and demonstration setup. [uv locking documentation](https://docs.astral.sh/uv/concepts/projects/sync/)
 
 Vendor the released Cytoscape script and font files with their license notices and source versions. Use the released JavaScript directly; a Node package manager is unnecessary for this frontend. The tested lock and recorded installed WebView2 version define the demonstration evidence; the table records those versions, not compatibility with every environment. PyInstaller and its build configuration are optional future packaging work, not demonstration dependencies.
+
+The interface uses a locally embedded [Allo 1.2.4 font](../assets/vendor/allo/README.md)
+with roundness fixed at 0, variable weights 400/700 and automatic optical size.
+The WOFF2 derivative keeps direct HTML within WebView2's navigation-size limit.
+Technical monospace styles and Noto Sans document-export fonts are unchanged.
 
 ## 4. Limits and responsiveness
 

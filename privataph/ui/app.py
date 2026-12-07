@@ -30,7 +30,7 @@ else:  # pragma: no cover - non-Windows fallback
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CYTOSCAPE_JS_PATH = REPO_ROOT / "assets" / "vendor" / "cytoscape" / "cytoscape.min.js"
 UI_ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-UI_FONTS_DIR = REPO_ROOT / "assets" / "vendor" / "atkinson"
+UI_FONTS_DIR = REPO_ROOT / "assets" / "vendor" / "allo"
 
 _WEBVIEW2_CLIENT_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 _WEBVIEW2_REGISTRY_LOCATIONS: tuple[tuple[str, int, str], ...] = (
@@ -120,20 +120,15 @@ def build_direct_html(
         )
 
     index_html = (assets_dir / "index.html").read_text(encoding="utf-8")
-    font_faces = []
-    for family, filename, weight in (
-        ("Atkinson Hyperlegible", "AtkinsonHyperlegible-Regular.ttf", "400"),
-        ("Atkinson Hyperlegible Next", "AtkinsonHyperlegibleNext-Variable.ttf", "700"),
-    ):
-        encoded_font = base64.b64encode((UI_FONTS_DIR / filename).read_bytes()).decode("ascii")
-        font_faces.append(
-            f'@font-face {{ font-family: "{family}"; font-style: normal; '
-            f'font-weight: {weight}; font-display: swap; '
-            f'src: url("data:font/ttf;base64,{encoded_font}") format("truetype"); }}'
-        )
+    encoded_font = base64.b64encode((UI_FONTS_DIR / "Allo-ROND0.woff2").read_bytes()).decode("ascii")
+    font_faces = (
+        '@font-face { font-family: "Allo"; font-style: normal; '
+        'font-weight: 400 700; font-variation-settings: "ROND" 0; font-display: swap; '
+        f'src: url("data:font/woff2;base64,{encoded_font}") format("woff2"); }}'
+    )
     styles_css = _escape_closing_style_tags(
         (assets_dir / "styles.css").read_text(encoding="utf-8").replace(
-            "/*__PRIVATAPH_FONT_FACES__*/", "\n".join(font_faces)
+            "/*__PRIVATAPH_FONT_FACES__*/", font_faces
         )
     )
     cytoscape_js = _escape_closing_script_tags(

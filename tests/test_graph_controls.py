@@ -110,6 +110,12 @@ def _run_graph_check():
                 && old.node.position('x') === old.displaced.x && old.node.position('y') === old.displaced.y
                 && (!cy || cy.nodes().every(n => !n.grabbed() && n.scratch('dragStartPosition') === undefined))
                 && !window.graphTestError;
+            if (!safe) {
+                throw new Error(JSON.stringify({destroyed: old.cy.destroyed(), replaced: cy !== old.cy,
+                    unchanged: snapshot() === before, oldPosition: old.node.position(), displaced: old.displaced,
+                    newGrabbed: cy && cy.nodes().filter(n => n.grabbed() || n.scratch('dragStartPosition') !== undefined).map(n => n.id()),
+                    error: window.graphTestError}));
+            }
             delete window.interruptedDrag;
             return safe;
         """)
@@ -170,6 +176,23 @@ def _run_graph_check():
         })()""")
         assert actual == {"visible": sorted({f"s{event['from_state']}", f"s{event['to_state']}"}),
                           "faint": True, "destination": [f"s{event['to_state']}"], "index": index, "enabled": True}
+        details = window.evaluate_js("""(() => {
+            const ids = ['trace-transition', 'trace-symbol', 'trace-ctrl', 'trace-buf-len', 'trace-tags', 'trace-location'];
+            return ids.map(id => document.getElementById(id).textContent);
+        })()""")
+        assert details == [f"s{event['from_state']} → s{event['to_state']}", event['symbol_class_label'],
+                           f"{event['controller_state_before']} → {event['controller_state_after']}",
+                           str(event['buffer_length']), ', '.join(event['accepting_tags']) or 'None',
+                           f"{event['unit_id']} · offset {event['position']}"]
+        js_check(f"""
+            const selected = document.querySelector('#trace-list button[aria-current="step"]');
+            const scroller = document.getElementById('trace-list-scroll');
+            const header = scroller.querySelector('.trace-list-heading').getBoundingClientRect();
+            const bounds = selected.getBoundingClientRect();
+            return document.querySelectorAll('#trace-list button[aria-current="step"]').length === 1
+                && selected.querySelector('.trace-event-number').textContent === '{index + 1}'
+                && bounds.top >= header.bottom - 1 && bounds.bottom <= scroller.getBoundingClientRect().bottom + 1;
+        """)
 
     def check_references():
         assert window.evaluate_js("!document.getElementById('pattern-definitions').open && !document.getElementById('construction-statistics').open")
@@ -224,6 +247,13 @@ def _run_graph_check():
             expected.append(whitespace.get(character, character) if consumes else '\u2014')
         actual = window.evaluate_js("Array.from(document.querySelectorAll('.trace-consumed-character')).map(node => node.textContent)")
         assert actual == expected
+        action_labels = {"HOLD": "Hold", "REMEMBER_ACCEPT": "Remember acceptance", "FLUSH_LITERAL": "Output literal",
+                         "EMIT_MASK": "Mask match", "REPROCESS_SUFFIX": "Reprocess suffix"}
+        rows = window.evaluate_js("Array.from(document.querySelectorAll('#trace-list button')).map(button => Array.from(button.children).map(node => node.textContent))")
+        assert rows == [[str(i + 1), expected[i], action_labels[event['action']] +
+                         (f" ({event['finding_id']})" if event['finding_id'] else '')]
+                        for i, event in enumerate(trace['events'])]
+        assert window.evaluate_js("Array.from(document.querySelectorAll('.trace-consumed-character')).filter(n => n.textContent === '—').every(n => n.getAttribute('aria-label') === 'No new input consumed')")
         assert {'HOLD', 'FLUSH_LITERAL', 'REMEMBER_ACCEPT', 'EMIT_MASK', 'REPROCESS_SUFFIX'} <= {event['action'] for event in trace['events']}
         assert '\U0001f4c4' in actual and 'Tab' in actual and 'NBSP' in actual
         assert any(event['action'] == 'EMIT_MASK' and event['edge_id'] and value == '\u2014' for event, value in zip(trace['events'], actual))
@@ -247,18 +277,28 @@ def _run_graph_check():
     def check():
         try:
             wait_for("window.__PRIVATAPH_STATE__.ready")
-            wait_for("Array.from(document.fonts).filter(face => face.family.includes('Atkinson')).length === 2 && Array.from(document.fonts).filter(face => face.family.includes('Atkinson')).every(face => face.status === 'loaded')")
+            wait_for("Array.from(document.fonts).filter(face => face.family.includes('Allo')).length === 1 && Array.from(document.fonts).filter(face => face.family.includes('Allo')).every(face => face.status === 'loaded')")
             js_check("""
                 const body = getComputedStyle(document.body);
                 const heading = getComputedStyle(document.getElementById('input-heading'));
                 const button = getComputedStyle(document.getElementById('btn-analyze-paste'));
-                return body.fontFamily.startsWith('"Atkinson Hyperlegible"') && body.fontWeight === '400'
-                    && heading.fontFamily.startsWith('"Atkinson Hyperlegible Next"') && heading.fontWeight === '700'
+                return body.fontFamily.startsWith('Allo') && body.fontWeight === '400'
+                    && heading.fontFamily.startsWith('Allo') && heading.fontWeight === '700'
+                    && body.fontVariationSettings === '"ROND" 0'
+                    && heading.fontVariationSettings === '"ROND" 0'
+                    && button.fontVariationSettings === '"ROND" 0'
                     && button.fontFamily === body.fontFamily && button.fontWeight === '400'
+                    && Array.from(document.querySelectorAll('button, select')).every(control => {
+                        const style = getComputedStyle(control);
+                        return style.fontFamily === body.fontFamily && style.fontWeight === '400'
+                            && style.fontVariationSettings === '"ROND" 0';
+                    })
                     && getComputedStyle(document.getElementById('graph-title')).fontFamily === heading.fontFamily
                     && getComputedStyle(document.querySelector('#pattern-definitions-body code')).fontFamily.includes('Consolas')
-                    && document.fonts.check('400 16px "Atkinson Hyperlegible"')
-                    && document.fonts.check('700 20px "Atkinson Hyperlegible Next"');
+                    && document.fonts.check('400 16px "Allo"')
+                    && document.fonts.check('700 20px "Allo"')
+                    && Array.from(document.fonts).find(face => face.family.includes('Allo')).variationSettings === '"ROND" 0'
+                    && graphForTest().elements().every(e => e.style('font-family').startsWith('Allo'));
             """)
             check_references()
             js_check("""
@@ -328,10 +368,41 @@ def _run_graph_check():
             generation = window.evaluate_js("window.__PRIVATAPH_STATE__.generation")
             finding_id = service.get_review(generation)["findings"][0]["finding_id"]
             window.evaluate_js("window.__privataphInspectTraceForTest(" + json.dumps(finding_id) + ")")
-            wait_for("window.__PRIVATAPH_STATE__.traceReady")
+            wait_for("window.__PRIVATAPH_STATE__.traceReady && window.__PRIVATAPH_STATE__.traceFindingId === " + json.dumps(finding_id))
             expected = service.automaton_view("COMBINED", "minimized_dfa")["view"]
+            assert window.evaluate_js("document.getElementById('graph-counts').textContent") == (
+                f"{expected['shown_node_count']}/{expected['total_node_count']} nodes, "
+                f"{expected['shown_edge_count']}/{expected['total_edge_count']} edges"
+            )
+            table = expected["transition_table"]
+            assert table["truncated"]
+            assert window.evaluate_js("document.getElementById('table-counts').textContent") == (
+                f"Showing {table['shown_count']} of {table['total_count']} rows "
+                f"(maximum {table['shown_count']} displayed)."
+            )
+            js_check("return !document.getElementById('trace-machine-badge') && !document.body.textContent.includes('Masking uses [REDACTED]');")
+            units = service.get_review(generation)["summary"]["unit_count"]
+            assert window.evaluate_js("document.getElementById('review-source-meta').textContent") == f"{units} unit(s)"
             edge_labels = {e["id"]: e["label"] for e in expected["edges"]}
             trace_events = service.get_trace(generation, finding_id)["events"]
+            # Native keyboard activation selects an offscreen row and scrolls only the list.
+            window.evaluate_js("document.getElementById('trace-list-scroll').scrollIntoView({block: 'center'}); true")
+            keyboard_index = len(trace_events) - 1
+            page_scroll = window.evaluate_js("window.scrollY")
+            window.evaluate_js(f"document.getElementById('trace-list').children[{keyboard_index}].querySelector('button').focus({{preventScroll: true}}); true")
+            assert window.evaluate_js(f"document.activeElement === document.getElementById('trace-list').children[{keyboard_index}].querySelector('button')")
+            from System import Action
+            for kind in ("keyDown", "keyUp"):
+                tasks = []
+                parameters = json.dumps({"type": kind, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13,
+                                         "text": "\r" if kind == "keyDown" else ""})
+                window.native.Invoke(Action(lambda: tasks.append(window.native.webview.CoreWebView2.CallDevToolsProtocolMethodAsync(
+                    'Input.dispatchKeyEvent', parameters))))
+                assert tasks[0].Wait(5000), "Keyboard dispatch timed out"
+                tasks[0].GetAwaiter().GetResult()
+            wait_for(f"window.__PRIVATAPH_STATE__.traceIndex === {keyboard_index}")
+            assert window.evaluate_js("document.activeElement.getAttribute('aria-current')") == "step"
+            assert window.evaluate_js("window.scrollY") == page_scroll
             set_opacity(0, 0)
             window.evaluate_js("""(() => {
                 const cy = graphForTest();
@@ -377,7 +448,13 @@ def _run_graph_check():
                         && document.activeElement === checkbox
                         && panel.getAttribute('aria-label') === 'Bounded Runtime Trace'
                         && panel.querySelector('.trace-controls').getBoundingClientRect().bottom <= label.getBoundingClientRect().top
-                        && label.getBoundingClientRect().bottom <= panel.querySelector('.status-box').getBoundingClientRect().top
+                        && label.getBoundingClientRect().bottom <= panel.querySelector('.trace-section-header').getBoundingClientRect().top
+                        && panel.querySelector('.trace-list-scroll').getBoundingClientRect().bottom <= panel.querySelector('.trace-details-title').getBoundingClientRect().top
+                        && !document.getElementById('trace-character-note') && !document.getElementById('trace-action')
+                        && !document.getElementById('trace-step-label')
+                        && Array.from(panel.querySelectorAll('.trace-list-heading span')).map(n => n.textContent).join(',') === 'Step,Input,Action'
+                        && panel.querySelector('.trace-list-scroll').scrollWidth <= panel.querySelector('.trace-list-scroll').clientWidth + 1
+                        && panel.querySelector('.trace-details').scrollWidth <= panel.querySelector('.trace-details').clientWidth + 1
                         && label.scrollWidth <= label.clientWidth + 1;
                 """)
                 window.evaluate_js("document.getElementById('chk-trace-dim-states').click()")
@@ -437,6 +514,7 @@ def _run_graph_check():
                 return document.getElementById('chk-trace-dim-states').checked
                     && graphForTest().nodes().every(n => Number(n.style('opacity')) === 1)
                     && graphForTest().elements('.active-node, .active-edge, .trace-dimmed-state').length === 0
+                    && Array.from(document.querySelectorAll('.trace-details dd')).every(n => n.textContent === '—')
                     && document.getElementById('btn-trace-play').disabled;
             """)
             window.evaluate_js("renderTraceForTest(" + json.dumps(service.get_trace(generation, finding_id)) + ")")
@@ -867,6 +945,11 @@ def _run_graph_check():
             """)
             window.evaluate_js("renderGraphForTest(" + json.dumps(service.automaton_view("PHILSYS_PCN", "minimized_dfa")) + ")")
             # A recovered graph must still accept and restore a fresh drag.
+            table = service.automaton_view("PHILSYS_PCN", "minimized_dfa")["view"]["transition_table"]
+            assert not table["truncated"]
+            assert window.evaluate_js("document.getElementById('table-counts').textContent") == (
+                f"Showing {table['shown_count']} of {table['total_count']} rows."
+            )
             begin_drag()
             js_check("""
                 const drag = window.interruptedDrag;

@@ -1240,3 +1240,99 @@ Result: `8 passed, 3 deselected`, 12.70 s, in the same locked environment as
 slices 1–2. `git diff --check` passes. The three excluded launch/self-test cases
 and the full suite were not run. Mouse events are synthetic DOM input through
 WebView2 rather than OS-level automation; no new screenshots were captured.
+
+### Allo interface typography — 2026-12-08
+
+Applied DESIGN.md's Allo selection: headings and existing semantic emphasis at
+700, body/buttons/selectors at 400, and roundness fixed at `ROND=0`. Allo also
+supplies canvas graph labels. Existing technical monospace roles and Noto Sans
+export fonts remain. Allo covers the checked Latin characters and right arrow;
+epsilon retains the documented system fallback.
+
+The official Allo 1.2.4 archive is pinned by URL and checksum in
+[asset provenance](../assets/vendor/allo/README.md). Its original TTF and full-axis
+WOFF2 both caused NavigateToString to reject the embedded page. Using existing
+authoring tools (Python 3.13.7, FontTools 4.63.0, Brotli 1.2.0) to fix only the
+ROND axis at 0 produces a 299,156-byte WOFF2 retaining weight, optical size and
+all glyphs. The documented recipe was rerun and produced byte-identical output.
+The final direct HTML measures 970,684 UTF-8 bytes / 1,941,242 UTF-16LE bytes;
+a regression check enforces the 2 MiB UTF-16 budget. No project dependency or
+lock changes were made.
+
+Allo's optical-size metrics exposed the previous linear state-label fitting
+assumption: at the smallest node size, a label exceeded its intended margin by
+one pixel. The fitter now measures at each candidate size. Existing minimum/
+maximum node and font-size assertions verify the corrected fit. One interrupted
+drag check failed transiently after the fit correction; added diagnostics, a
+focused rerun, the rendered capture run and the final checks below all passed
+without a drag behavior change.
+
+Final command:
+`.\.venv\Scripts\python.exe -m pytest -q tests/test_ui_fonts.py tests/test_graph_controls.py tests/test_phase3b_bridge_and_ui.py tests/test_phase3a_export.py -k 'not live_app and not interactive_launch and not interactive_sigint'`.
+Result: `9 passed, 3 deselected`, 12.13 s, with the existing locked Windows
+CPython 3.13.18 / pytest 9.2.0 / pywebview 6.2.1 environment. Checks verify the
+embedded font bytes/license/checksum, no external runtime font resources, actual
+font-face loading, 400/700 roles, roundness descriptors and computed DOM settings,
+Allo graph labels, retained Consolas, graph controls and automaton export.
+
+A local-only WebView2 capture run passed with profile cleanup. Rendered Review
+and Automata views at 1120×740 and 880×600 confirm heading/body distinction,
+readable controls and wrapping, and retained responsive layouts. Synthetic
+captures are in ignored `local-data/allo-typeset/`. The final type detector reports
+four existing Consolas warnings, explicitly explained by DESIGN.md's retained
+technical monospace roles; no unexplained findings remain. No new screen-reader
+walkthrough or full-suite run; the three launch/self-test cases above were
+excluded. User visual acceptance of this font migration remains pending.
+
+### Preview and diagram copy cleanup — 2026-12-08
+
+Removed the source format/adapter/version prefix from Input Preview metadata,
+the masking explanation beside Reviewable Findings and the internal machine/stage
+badge in the trace header. Document counts remain. Graph counts now read
+`127/127 nodes, 257/257 edges` for the current combined graph. Transition-table
+counts read `Showing 500 of 1143 rows (maximum 500 displayed).` when capped;
+complete tables use `Showing X of Y rows.` without a false maximum claim.
+Backend adapter metadata, trace identity checks and display limits are unchanged.
+
+Command:
+`.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_docx_pdf_preview_ui.py tests/test_phase3b_bridge_and_ui.py -k 'not live_app and not interactive_launch and not interactive_sigint'`.
+Result: `7 passed, 3 deselected`, 29.80 s, using the same locked environment as
+the Allo migration. Existing live checks now verify capped/complete table wording,
+graph count order, removed header notes and count-only Paste/PDF/DOCX metadata.
+A local-only WebView2 capture run passed with profile cleanup; rendered graph
+and table headers fit at 1120×740 and 880×600. Synthetic captures are under
+ignored `local-data/ui-copy-cleanup/`. `git diff --check` passes. No full-suite
+run; the three launch/self-test cases above were excluded.
+
+### Runtime trace hierarchy — 2026-12-08
+
+Reordered the trace panel to scope, playback controls, dimming, Trace steps and
+Step details. The event count sits beside Trace steps. Native row buttons contain
+one-based Step, Input and readable Action fields only; the detail grid contains
+DFA transition, symbol class, controller transition, buffered characters,
+accepting tags and source unit/offset. The selected row has aria-current="step";
+its visibility is maintained by scrolling only the list beneath its sticky header.
+The standalone character note was removed as requested. Dash values retain a
+"No new input consumed" accessible label. Empty traces clear the detail values.
+Engine action names, state IDs, raw-value privacy boundaries and bridge payloads
+are unchanged; finding IDs remain alongside the relevant list action.
+
+Command:
+`.\.venv\Scripts\python.exe -m pytest -q tests/test_graph_controls.py tests/test_phase3b_bridge_and_ui.py tests/test_ui_fonts.py -k 'not live_app and not interactive_launch and not interactive_sigint'`.
+Final result: `6 passed, 3 deselected`, 13.88 s, in the existing locked Windows
+environment. Updated live checks compare selected-step details and list input/
+action cells with synthetic engine events, including whitespace, non-BMP input,
+controller-only events, self-loops and session clearing. Browser-dispatched Enter
+selects a focused row and preserves page scroll. Checks at both window sizes cover
+panel order, column labels, overflow bounds and active-row visibility. Existing
+playback, graph selection/dragging, opacity, dimming and cleanup checks pass.
+The initial keyboard harness was corrected to wait for the requested finding
+trace and send Enter with its text payload. The layout detector reports no
+findings; git diff --check passes.
+
+The user requested that visual verification be left to them. Final visual
+acceptance is pending their review, and no further captures or visual checks were
+made after that request. Earlier local captures are in ignored
+`local-data/trace-hierarchy/`; they are not evidence of final visual acceptance.
+No full-suite run or assistive-technology walkthrough; three launch/self-test
+cases remain excluded by the command above.

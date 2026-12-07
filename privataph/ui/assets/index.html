@@ -116,7 +116,6 @@
       <section class="card findings-card" aria-label="Reviewable Findings">
         <div class="card-header">
           <h2 class="section-heading">Reviewable Findings</h2>
-          <span class="muted">Masking uses [REDACTED] for all matches.</span>
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -177,7 +176,7 @@
     <!-- AUTOMATA TAB -->
     <section id="panel-automata" role="tabpanel" aria-labelledby="tab-btn-automata" hidden>
       <section class="card automata-controls-card" aria-labelledby="automata-explorer-heading">
-        <h2 id="automata-explorer-heading" class="section-heading">Automata explorer</h2>
+        <h2 id="automata-explorer-heading" class="section-heading">Automata Explorer</h2>
         <p class="explorer-intro muted">Explore how identifier patterns become recognition machines.</p>
         <div class="automata-selectors">
           <label for="select-pattern">Identifier family
@@ -292,7 +291,6 @@
         <aside class="card" aria-label="Bounded Runtime Trace">
           <div class="card-header">
             <h2 class="section-heading">Bounded Runtime Trace</h2>
-            <span id="trace-machine-badge" class="muted">No active trace</span>
           </div>
           <div class="trace-selector-row">
             <label>
@@ -301,7 +299,6 @@
                 <option value="">Document Trace</option>
               </select>
             </label>
-            <span id="trace-counts" class="muted">0 / 0 events</span>
           </div>
           <div id="trace-mismatch-notice" class="banner banner-info" hidden></div>
           <div class="trace-controls">
@@ -314,16 +311,23 @@
             <input id="chk-trace-dim-states" type="checkbox">
             Dim states outside the current step
           </label>
-          <div class="status-box">
-            <div>Step: <strong id="trace-step-label">-</strong></div>
-            <div>Controller: <code id="trace-ctrl">-</code> | Buffer len: <code id="trace-buf-len">-</code></div>
-            <div>DFA Transition: <code id="trace-transition">-</code></div>
-            <div>Action: <code id="trace-action">-</code></div>
-            <div>Accepting Tags: <code id="trace-tags">-</code></div>
+          <div class="trace-section-header">
+            <h3 id="trace-list-title">Trace steps</h3>
+            <span id="trace-counts" class="muted">0 events</span>
           </div>
-          <div class="trace-list-heading" aria-hidden="true"><span>Trace step</span><span>Consumed</span></div>
-          <ol id="trace-list" class="trace-list" aria-describedby="trace-character-note"></ol>
-          <p id="trace-character-note" class="muted trace-character-note">— = no new input consumed. Reprocessed characters may appear again.</p>
+          <div id="trace-list-scroll" class="trace-list-scroll">
+            <div class="trace-list-heading" aria-hidden="true"><span>Step</span><span>Input</span><span>Action</span></div>
+            <ol id="trace-list" class="trace-list" aria-labelledby="trace-list-title"></ol>
+          </div>
+          <h3 id="trace-details-title" class="trace-details-title">Step details</h3>
+          <dl class="status-box trace-details" aria-labelledby="trace-details-title">
+            <dt>DFA transition</dt><dd><code id="trace-transition">—</code></dd>
+            <dt>Symbol class</dt><dd><code id="trace-symbol">—</code></dd>
+            <dt>Controller transition</dt><dd><code id="trace-ctrl">—</code></dd>
+            <dt>Buffered characters</dt><dd id="trace-buf-len">—</dd>
+            <dt>Accepting tags</dt><dd id="trace-tags">—</dd>
+            <dt>Source location</dt><dd><code id="trace-location">—</code></dd>
+          </dl>
         </aside>
       </div>
 
