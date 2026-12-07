@@ -158,6 +158,43 @@ def _run_graph_check():
         window.evaluate_js(f"window.renderReferenceForTest({json.dumps(service.automaton_view('COMBINED', 'minimized_dfa'))})")
         window.evaluate_js("document.getElementById('pattern-definitions').open = false; document.getElementById('construction-statistics').open = false")
 
+    def check_trace_characters():
+        sample = "\U0001f4c4\t<Ref> 000-111-222; 12X\u00a0\nTail 12"
+        window.evaluate_js(f"window.__privataphSubmitForTest({json.dumps(sample)})")
+        wait_for("window.__PRIVATAPH_STATE__.reviewLoaded && window.__PRIVATAPH_STATE__.traceReady")
+        generation = service._generation
+        review = service.get_review(generation)
+        trace = service.get_trace(generation)
+        units = {unit['unit_id']: unit['text'] for unit in review['units']}
+        expected = []
+        whitespace = {' ': 'Space', '\t': 'Tab', '\n': 'Line break', '\r': 'Carriage return', '\u00a0': 'NBSP'}
+        for event in trace['events']:
+            consumes = event['action'] == 'HOLD' or (
+                event['action'] == 'FLUSH_LITERAL' and event['controller_state_before'] == 'q0' and event['symbol_class_id'] is not None)
+            character = units[event['unit_id']][event['position']] if consumes else None
+            expected.append(whitespace.get(character, character) if consumes else '\u2014')
+        actual = window.evaluate_js("Array.from(document.querySelectorAll('.trace-consumed-character')).map(node => node.textContent)")
+        assert actual == expected
+        assert {'HOLD', 'FLUSH_LITERAL', 'REMEMBER_ACCEPT', 'EMIT_MASK', 'REPROCESS_SUFFIX'} <= {event['action'] for event in trace['events']}
+        assert '\U0001f4c4' in actual and 'Tab' in actual and 'NBSP' in actual
+        assert any(event['action'] == 'EMIT_MASK' and event['edge_id'] and value == '\u2014' for event, value in zip(trace['events'], actual))
+        assert window.evaluate_js("document.querySelector('#trace-list ref') === null")
+        assert service.get_trace(generation) == trace
+        assert service.get_review(generation) == review
+        assert '000-111-222' not in json.dumps(trace)
+        assert window.evaluate_js("document.querySelector('.finding-matched-text').textContent") == '000-111-222'
+        # A delayed trace response from a closed session must not repopulate raw UI cells.
+        window.evaluate_js("""window.savedTraceApi = window.pywebview.api.trace;
+            window.pywebview.api.trace = function () { return new Promise(resolve => { window.resolveOldTrace = resolve; }); };
+            document.getElementById('select-trace-scope').dispatchEvent(new Event('change'));
+            document.getElementById('btn-close-doc').click();""")
+        wait_for("!window.__PRIVATAPH_STATE__.reviewLoaded")
+        window.evaluate_js(f"window.resolveOldTrace({json.dumps({'ok': True, 'data': trace})}); window.pywebview.api.trace = window.savedTraceApi; delete window.savedTraceApi; delete window.resolveOldTrace")
+        js_check("""
+            return document.querySelectorAll('.trace-consumed-character, .finding-matched-text').length === 0
+                && !window.__PRIVATAPH_STATE__.traceReady;
+        """)
+
     def check():
         try:
             wait_for("window.__PRIVATAPH_STATE__.ready")
@@ -603,6 +640,7 @@ def _run_graph_check():
                     && document.getElementById('range-state-spacing').value === '150'
                     && document.getElementById('range-state-name-size').value === '16';
             """)
+            check_trace_characters()
             result["ok"] = True
         except Exception:
             result["error"] = traceback.format_exc()

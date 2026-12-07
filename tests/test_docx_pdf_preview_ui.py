@@ -141,6 +141,9 @@ def _check_text_navigation(window, service, wait):
     wait("window.__PRIVATAPH_STATE__.reviewLoaded && window.__PRIVATAPH_STATE__.findingCount === 3")
     generation = service._generation
     before = service.get_review(generation)
+    units = {unit['unit_id']: unit['text'] for unit in before['units']}
+    assert window.evaluate_js("Array.from(document.querySelectorAll('.finding-matched-text')).map(node => node.textContent)") == [
+        units[finding['unit_id']][finding['start']:finding['end']] for finding in before['findings']]
     window.evaluate_js("window.oldFindingButton = document.querySelectorAll('.show-in-text')[1]")
     assert window.evaluate_js("document.getElementById('active-finding-status').textContent") == ""
     assert window.evaluate_js("document.querySelectorAll('.jump-to-page').length === 0")

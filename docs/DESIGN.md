@@ -173,6 +173,12 @@ pass may refine them explicitly; palette application alone should not change the
   other identifiable link cues and a clearly visible keyboard focus indicator.
 - Alerts: communicate warning/error severity through text and structure as well
   as color. A normal red primary button must not be mistaken for an error.
+- Findings: keep the compact table; show the exact extracted matched text above
+  its location in the same column, without adding a new table column.
+- Live trace rows: keep the step summary and a right-hand Consumed column.
+  Use readable whitespace labels and a dash for steps consuming no new input;
+  reprocessed input may appear again. These values are ephemeral UI derivations,
+  not additions to serialized trace metadata.
 - Automata: preserve the existing incoming/outgoing/self-loop colors and patterns,
   amber trace priority, state identities, selection rules and visibility controls.
   The general UI accent is not a replacement graph-category color.

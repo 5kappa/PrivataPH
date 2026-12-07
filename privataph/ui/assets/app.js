@@ -932,6 +932,7 @@
 
   function renderFindingsTable(data) {
     closeFindingMenu(false);
+    var unitsById = new Map(data.units.map(function (unit) { return [unit.unit_id, unit]; }));
     var tbody = el("findings-tbody");
     clearChildren(tbody);
     if (!data.findings || data.findings.length === 0) {
@@ -973,7 +974,17 @@
           anchorInfo = firstAnchor.container_id + " (" + String(firstAnchor.precision || "CONTAINER") + ")";
         }
       }
-      tdSpan.textContent = anchorInfo + " [" + String(f.start) + ", " + String(f.end) + ")";
+      var matched = document.createElement("code");
+      matched.className = "finding-matched-text";
+      var unit = unitsById.get(f.unit_id);
+      var validSpan = unit && Number.isInteger(f.utf16_start) && Number.isInteger(f.utf16_end) &&
+        f.utf16_start >= 0 && f.utf16_end > f.utf16_start && f.utf16_end <= unit.text.length;
+      matched.textContent = validSpan ? unit.text.slice(f.utf16_start, f.utf16_end) : "Unavailable";
+      var location = document.createElement("div");
+      location.className = "finding-location muted";
+      location.textContent = anchorInfo + " [" + String(f.start) + ", " + String(f.end) + ")";
+      tdSpan.appendChild(matched);
+      tdSpan.appendChild(location);
       tr.appendChild(tdSpan);
 
       var tdTags = document.createElement("td");
@@ -1118,7 +1129,9 @@
     if (!api || !activeGeneration) {
       return Promise.resolve(null);
     }
-    return api.trace(activeGeneration, findingId || null).then(function (resp) {
+    var gen = activeGeneration;
+    return api.trace(gen, findingId || null).then(function (resp) {
+      if (gen !== activeGeneration || !reviewData) { return null; }
       if (!resp || !resp.ok || !resp.data) {
         showError(resp && resp.error ? resp.error.message : "Failed to load runtime trace.");
         return null;
@@ -1154,12 +1167,38 @@
 
     var list = el("trace-list");
     clearChildren(list);
+    var unitsById = new Map((reviewData ? reviewData.units : []).map(function (unit) { return [unit.unit_id, unit]; }));
+    var charactersByUnit = new Map();
+    function consumedCharacter(event) {
+      // Buffer flush/mask/accept/reprocess events do not consume a new input character.
+      var consumes = event.action === "HOLD" ||
+        (event.action === "FLUSH_LITERAL" && event.controller_state_before === "q0" && event.symbol_class_id !== null);
+      if (!consumes) { return "—"; }
+      var unit = unitsById.get(event.unit_id);
+      if (!unit || !Number.isInteger(event.position) || event.position < 0) { return "Unavailable"; }
+      if (!charactersByUnit.has(unit.unit_id)) { charactersByUnit.set(unit.unit_id, Array.from(unit.text)); }
+      var character = charactersByUnit.get(unit.unit_id)[event.position];
+      if (character === undefined) { return "Unavailable"; }
+      var whitespace = { " ": "Space", "\t": "Tab", "\n": "Line break", "\r": "Carriage return", "\u00a0": "NBSP" };
+      return whitespace[character] || character;
+    }
     for (var i = 0; i < tData.events.length; i += 1) {
       var ev = tData.events[i];
       var li = document.createElement("li");
       var summary = "#" + String(ev.step_index) + " [" + ev.controller_state_before + "->" + ev.controller_state_after + "] s" +
         String(ev.from_state) + "->s" + String(ev.to_state) + " (" + ev.symbol_class_label + ") " + ev.action;
-      li.textContent = summary;
+      var row = document.createElement("div");
+      row.className = "trace-event-row";
+      var description = document.createElement("span");
+      description.className = "trace-event-summary";
+      description.textContent = summary;
+      var consumed = document.createElement("code");
+      consumed.className = "trace-consumed-character";
+      consumed.textContent = consumedCharacter(ev);
+      consumed.setAttribute("aria-label", "Consumed: " + consumed.textContent);
+      row.appendChild(description);
+      row.appendChild(consumed);
+      li.appendChild(row);
       (function (idx) {
         li.addEventListener("click", function () {
           renderTraceStep(idx);

@@ -515,6 +515,9 @@ mark.finding-active {
   background: var(--accent-soft);
 }
 
+.finding-matched-text { display: inline-block; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.finding-location { margin-top: 4px; overflow-wrap: anywhere; }
+
 .finding-active-label {
   font-weight: 400;
 }
@@ -795,6 +798,12 @@ mark.finding-active {
   margin-bottom: 2px;
   cursor: pointer;
 }
+
+.trace-list-heading { display: flex; justify-content: space-between; gap: 12px; padding: 0 20px 8px; font-size: 12px; color: var(--muted); }
+.trace-event-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7ch, auto); align-items: baseline; gap: 12px; }
+.trace-event-summary { min-width: 0; overflow-wrap: anywhere; }
+.trace-consumed-character { text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 12ch; }
+.trace-character-note { margin: 12px 0 0; }
 
 .trace-list li.active-step {
   background: var(--warn-soft);
