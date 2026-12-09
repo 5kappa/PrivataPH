@@ -666,8 +666,73 @@ def test_offline_demo_kit_end_to_end_rehearsal(
         service.wait_for_idle()
         assert bridge.operation_status(docx_gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
 
+        # --- 6. Realistic 3-page FOI memorandum PDF workflow ---
+        exp_foi = expectations["05_foi_memorandum_sample"]
+        foi_src = tmp_path / exp_foi["filename"]
+        foi_src.write_bytes((DEMO_DIR / exp_foi["filename"]).read_bytes())
+        foi_sha = hashlib.sha256(foi_src.read_bytes()).hexdigest()
+        dialogs.open_pdf_path = foi_src
+        foi_open = bridge.open_file("pdf")
+        assert foi_open["ok"] is True
+        foi_gen = foi_open["generation"]
+        service.wait_for_idle()
+        foi_rev = bridge.review(foi_gen)["data"]
+        assert foi_rev["warnings"] == []
+        assert foi_rev["summary"]["page_count"] == exp_foi["expected_page_count"]
+        assert foi_rev["summary"]["unit_count"] == exp_foi["expected_unit_count"]
+        assert foi_rev["summary"]["soft_join_count"] == exp_foi["expected_soft_join_count"]
+        assert foi_rev["summary"]["finding_count"] == exp_foi["expected_finding_count"]
+        assert [f["classification"] for f in foi_rev["findings"]] == exp_foi[
+            "expected_classifications"
+        ]
+        for untouched in exp_foi["expected_untouched_substrings"]:
+            assert untouched in foi_rev["sanitized_preview_text"]
+        for forbidden in exp_foi["forbidden_substrings"]:
+            assert forbidden not in foi_rev["sanitized_preview_text"]
+
+        assert bridge.docx_preview(foi_gen, True)["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        foi_prev = bridge.docx_preview(foi_gen)["data"]
+        assert foi_prev["state"] == "READY"
+        assert foi_prev["page_count"] == exp_foi["expected_page_count"]
+        assert foi_prev["mapped_count"] == exp_foi["expected_finding_count"]
+        assert foi_prev["unmapped_count"] == 0
+
+        assert bridge.confirm_review(foi_gen, [])["ok"] is True
+
+        foi_out_pdf = tmp_path / "demo_foi_sanitized.pdf"
+        dialogs.save_pdf_path = foi_out_pdf
+        assert bridge.export(foi_gen, "pdf")["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(foi_gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
+        re_foi_pdf_text = "\n".join(
+            (p.extract_text() or "") for p in PdfReader(str(foi_out_pdf)).pages
+        )
+        for forbidden in exp_foi["forbidden_substrings"]:
+            assert forbidden not in re_foi_pdf_text
+        assert service.engine.count_actionable_hits(re_foi_pdf_text) == 0
+
+        foi_out_txt = tmp_path / "demo_foi_sanitized.txt"
+        dialogs.save_txt_path = foi_out_txt
+        assert bridge.export(foi_gen, "txt")["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(foi_gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
+        assert service.engine.count_actionable_hits(foi_out_txt.read_text(encoding="utf-8")) == 0
+
+        foi_out_docx = tmp_path / "demo_foi_sanitized.docx"
+        dialogs.save_docx_path = foi_out_docx
+        assert bridge.export(foi_gen, "docx")["data"]["state"] == "BUSY"
+        service.wait_for_idle()
+        assert bridge.operation_status(foi_gen)["data"]["receipt"]["status"] == ExportStatus.VERIFIED.value
+        assert service.engine.analyze_document(import_docx_file(foi_out_docx)).findings == ()
+        assert hashlib.sha256(foi_src.read_bytes()).hexdigest() == foi_sha
+
         # Verify zero raw PII leaked into logs
-        for forbidden in exp_txt["forbidden_substrings"] + exp_docx["forbidden_substrings"]:
+        for forbidden in (
+            exp_txt["forbidden_substrings"]
+            + exp_docx["forbidden_substrings"]
+            + exp_foi["forbidden_substrings"]
+        ):
             assert forbidden not in caplog.text
     finally:
         service.shutdown()
