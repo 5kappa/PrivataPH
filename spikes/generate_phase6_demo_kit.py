@@ -317,7 +317,7 @@ def _write_05_foi_memorandum_pdf() -> Path:
     c.drawString(
         margin_x,
         y,
-        "Requestor (manual FOI review): Atty. Elena Bautista (Synthetic), e.bautista@example.invalid",
+        "Requestor: Atty. Elena Bautista, e.bautista@example.invalid",
     )
     y -= 20
 
@@ -398,8 +398,8 @@ def _write_05_foi_memorandum_pdf() -> Path:
         y2,
         "RECORD 1 — VOUCHER NO. VCH-2026-001 (DISBURSED: PHP 450,000.00)",
         [
-            "Full Name (manual FOI review): Juan Dela Cruz (Synthetic)",
-            "Address (manual FOI review): 14 Sample Narra St., Brgy. Maligaya, Quezon City",
+            "Full Name: Juan Dela Cruz",
+            "Address: 14 Sample Narra St., Brgy. Maligaya, Quezon City",
             "PhilSys Card Number: 0000-1111-2222-3333",
             "Taxpayer Identification Number: 000-111-222",
             "SSS Number: 0000111122",
@@ -410,8 +410,8 @@ def _write_05_foi_memorandum_pdf() -> Path:
         y2,
         "RECORD 2 — VOUCHER NO. VCH-2026-002 (DISBURSED: PHP 420,000.00)",
         [
-            "Full Name (manual FOI review): Maria Clara Santos (Synthetic)",
-            "Address (manual FOI review): 28 Demo Sampaguita Ave., Brgy. San Isidro, Cebu City",
+            "Full Name: Maria Clara Santos",
+            "Address: 28 Demo Sampaguita Ave., Brgy. San Isidro, Cebu City",
             "PhilHealth PIN: 00-111111111-2",
             "Pag-IBIG MID: 0000-1111-2222",
             "Branch Registry TIN: 000-222-333-000",
@@ -422,7 +422,7 @@ def _write_05_foi_memorandum_pdf() -> Path:
         y2,
         "RECORD 3 — VOUCHER NO. VCH-2026-003 (DISBURSED: PHP 380,000.00)",
         [
-            "Full Name (manual FOI review): Jose Protacio Reyes (Synthetic)",
+            "Full Name: Jose Protacio Reyes",
             "Unlabeled 12-digit registry entry: 000011112222",
             "PhilHealth PIN: 111122223333",
             "Batch Audit Serial (17 digits, non-ID boundary): 99998888777766665",
@@ -489,7 +489,7 @@ def _write_05_foi_memorandum_pdf() -> Path:
     c.line(margin_x, y3, margin_x + 220, y3)
     y3 -= 14
     c.setFont("NotoSans-Bold", 9.8)
-    c.drawString(margin_x, y3, "ANDRES BONIFACIO LIM (SYNTHETIC)")
+    c.drawString(margin_x, y3, "ANDRES BONIFACIO LIM")
     y3 -= 14
     c.setFont("NotoSans", 9.2)
     c.setFillColor(muted)
@@ -501,7 +501,7 @@ def _write_05_foi_memorandum_pdf() -> Path:
     y3 -= 14
     c.setFillColor(ink)
     c.setFont("NotoSans-Bold", 9.8)
-    c.drawString(margin_x, y3, "GABRIELA SILANG CRUZ (SYNTHETIC)")
+    c.drawString(margin_x, y3, "GABRIELA SILANG CRUZ")
     y3 -= 14
     c.setFont("NotoSans", 9.2)
     c.setFillColor(muted)
@@ -628,10 +628,10 @@ def _write_expectations_and_readme() -> None:
                 "OVERLAPPING_FORMATS",
             ],
             "expected_untouched_substrings": [
-                "Atty. Elena Bautista (Synthetic)",
-                "Juan Dela Cruz (Synthetic)",
-                "Maria Clara Santos (Synthetic)",
-                "Jose Protacio Reyes (Synthetic)",
+                "Atty. Elena Bautista",
+                "Juan Dela Cruz",
+                "Maria Clara Santos",
+                "Jose Protacio Reyes",
                 "99998888777766665",
                 "TIN: 12345",
             ],

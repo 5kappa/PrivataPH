@@ -112,10 +112,10 @@
       "OVERLAPPING_FORMATS"
     ],
     "expected_untouched_substrings": [
-      "Atty. Elena Bautista (Synthetic)",
-      "Juan Dela Cruz (Synthetic)",
-      "Maria Clara Santos (Synthetic)",
-      "Jose Protacio Reyes (Synthetic)",
+      "Atty. Elena Bautista",
+      "Juan Dela Cruz",
+      "Maria Clara Santos",
+      "Jose Protacio Reyes",
       "99998888777766665",
       "TIN: 12345"
     ],
