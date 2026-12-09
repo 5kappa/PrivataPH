@@ -87,5 +87,54 @@
       "222233334444",
       "3333444455"
     ]
+  },
+  "05_foi_memorandum_sample": {
+    "filename": "05_foi_memorandum_sample.pdf",
+    "expected_page_count": 3,
+    "expected_unit_count": 59,
+    "expected_soft_join_count": 6,
+    "expected_finding_count": 15,
+    "expected_classifications": [
+      "PH_MOBILE",
+      "PHILSYS_PCN",
+      "BIR_TIN",
+      "SSS_NUMBER",
+      "PH_MOBILE",
+      "PHILHEALTH_PIN",
+      "PAGIBIG_MID",
+      "BIR_TIN",
+      "PH_MOBILE",
+      "OVERLAPPING_FORMATS",
+      "PHILHEALTH_PIN",
+      "PHILSYS_PCN",
+      "PAGIBIG_MID",
+      "PH_MOBILE",
+      "OVERLAPPING_FORMATS"
+    ],
+    "expected_untouched_substrings": [
+      "Atty. Elena Bautista (Synthetic)",
+      "Juan Dela Cruz (Synthetic)",
+      "Maria Clara Santos (Synthetic)",
+      "Jose Protacio Reyes (Synthetic)",
+      "99998888777766665",
+      "TIN: 12345"
+    ],
+    "forbidden_substrings": [
+      "0900 111 2222",
+      "0000-1111-2222-3333",
+      "000-111-222",
+      "0000111122",
+      "+63 900 111 2222",
+      "00-111111111-2",
+      "0000-1111-2222",
+      "000-222-333-000",
+      "0900-222-3333",
+      "000011112222",
+      "111122223333",
+      "1111222233334444",
+      "222233334444",
+      "+639003334444",
+      "333344445555"
+    ]
   }
 }

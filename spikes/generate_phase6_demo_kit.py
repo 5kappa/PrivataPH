@@ -13,6 +13,7 @@ import struct
 import zipfile
 import zlib
 
+from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
@@ -202,6 +203,316 @@ def _write_04_ordinary_docx() -> Path:
     return path
 
 
+def _write_05_foi_memorandum_pdf() -> Path:
+    """Generate a realistic 3-page synthetic Philippine FOI disclosure memorandum PDF."""
+    _ensure_fonts()
+    path = DEMO_DIR / "05_foi_memorandum_sample.pdf"
+    page_w, page_h = A4
+    margin_x = 56.69  # 20 mm
+    content_w = page_w - (2 * margin_x)
+
+    navy = colors.HexColor("#1B365D")
+    tint_bg = colors.HexColor("#EEF2F7")
+    card_bg = colors.HexColor("#F8FAFC")
+    rule_gray = colors.HexColor("#CBD5E1")
+    ink = colors.HexColor("#1E293B")
+    muted = colors.HexColor("#475569")
+
+    c = canvas.Canvas(str(path), pagesize=A4)
+
+    def draw_footer(page_num: int) -> None:
+        c.setStrokeColor(rule_gray)
+        c.setLineWidth(0.6)
+        c.line(margin_x, 48, page_w - margin_x, 48)
+        c.setFillColor(muted)
+        c.setFont("NotoSans", 8.5)
+        c.drawCentredString(
+            page_w / 2.0,
+            34,
+            f"DSPR-FOI-2026-0418 | Synthetic FOI Sample Document — Page {page_num} of 3",
+        )
+
+    def draw_section_bar(y_top: float, title: str) -> float:
+        c.setFillColor(tint_bg)
+        c.rect(margin_x, y_top - 18, content_w, 20, stroke=0, fill=1)
+        c.setFillColor(navy)
+        c.rect(margin_x, y_top - 18, 3.5, 20, stroke=0, fill=1)
+        c.setFont("NotoSans-Bold", 10.5)
+        c.drawString(margin_x + 10, y_top - 12, title)
+        return y_top - 32
+
+    # ------------------------------------------------------------------
+    # PAGE 1: Official FOI Transmittal Memorandum & Request Summary
+    # ------------------------------------------------------------------
+    c.setFillColor(navy)
+    c.setFont("NotoSans", 9)
+    c.drawCentredString(page_w / 2.0, page_h - 46, "REPUBLIC OF THE PHILIPPINES")
+    c.setFont("NotoSans-Bold", 12.5)
+    c.drawCentredString(
+        page_w / 2.0,
+        page_h - 62,
+        "DEPARTMENT OF SYNTHETIC PUBLIC RECORDS (DSPR)",
+    )
+    c.setFillColor(muted)
+    c.setFont("NotoSans", 8.8)
+    c.drawCentredString(
+        page_w / 2.0,
+        page_h - 76,
+        "Freedom of Information (FOI) Receiving Office — Synthetic Central Office, Quezon City",
+    )
+
+    c.setStrokeColor(navy)
+    c.setLineWidth(1.6)
+    c.line(margin_x, page_h - 86, page_w - margin_x, page_h - 86)
+    c.setLineWidth(0.6)
+    c.line(margin_x, page_h - 89, page_w - margin_x, page_h - 89)
+
+    # Tinted memorandum banner
+    c.setFillColor(tint_bg)
+    c.rect(margin_x, page_h - 124, content_w, 26, stroke=0, fill=1)
+    c.setFillColor(navy)
+    c.rect(margin_x, page_h - 124, 4.5, 26, stroke=0, fill=1)
+    c.setFont("NotoSans-Bold", 11)
+    c.drawString(
+        margin_x + 12,
+        page_h - 115,
+        "FOI DISCLOSURE MEMORANDUM — PARTIAL RELEASE RECORD (SYNTHETIC DEMO)",
+    )
+
+    # Single-column memorandum metadata block (18pt spacing prevents line-wrap joins)
+    c.setFillColor(ink)
+    c.setFont("NotoSans", 9.8)
+    y = page_h - 146
+    meta_lines = [
+        "MEMORANDUM NO.: DSPR-FOI-2026-0418",
+        "FOI TRACKING NO.: #DSPR-2026-0418",
+        "DATE: December 9, 2026",
+        "FOR: Office of the FOI Decision Maker (FDM), Records Management Division",
+        "FROM: Freedom of Information Receiving Officer (FRO), Public Assistance Desk",
+        "SUBJECT: Pre-Release Review of Barangay Livelihood Grant Disbursements (Batch 2026-Q3)",
+    ]
+    for line in meta_lines:
+        c.drawString(margin_x, y, line)
+        y -= 17
+
+    c.setStrokeColor(rule_gray)
+    c.setLineWidth(0.75)
+    c.line(margin_x, y + 6, page_w - margin_x, y + 6)
+    y -= 12
+
+    # Section I
+    y = draw_section_bar(y, "I. BACKGROUND AND REQUEST SUMMARY")
+    c.setFillColor(ink)
+    c.setFont("NotoSans", 10)
+    sec1_lines = [
+        "Pursuant to Executive Order No. 2 (s. 2016) on Freedom of Information in the Executive",
+        "Branch, this office received a request for disbursement records under the Synthetic",
+        "Community Livelihood Assistance Program (Batch 2026-Q3, total allocation PHP 1,250,000.00).",
+    ]
+    for line in sec1_lines:
+        c.drawString(margin_x, y, line)
+        y -= 14.5
+
+    y -= 6
+    c.drawString(
+        margin_x,
+        y,
+        "Requestor (manual FOI review): Atty. Elena Bautista (Synthetic), e.bautista@example.invalid",
+    )
+    y -= 20
+
+    # Visually wrapped logical paragraph so Mobile No. wraps naturally across two lines
+    wrap_line_1 = (
+        "For official verification, release coordination, and status follow-up, contact Mobile No.: 0900 111"
+    )
+    wrap_line_2 = "2222 during standard weekday receiving hours."
+    c.drawString(margin_x, y, wrap_line_1)
+    y -= 14.5
+    c.drawString(margin_x, y, wrap_line_2)
+    y -= 24
+
+    # Section II
+    y = draw_section_bar(y, "II. LEGAL BASIS FOR PARTIAL REDACTION")
+    c.setFillColor(ink)
+    c.setFont("NotoSans", 10)
+    sec2_bullets = [
+        "• Section 4 of E.O. No. 2 (s. 2016) and the FOI Inventory of Exceptions require protecting",
+        "  personal information whose disclosure constitutes an unwarranted invasion of privacy.",
+        "• Under Republic Act No. 10173 (Data Privacy Act of 2012), government-issued identification",
+        "  numbers and personal contact numbers in Annex A and Annex B must be masked prior to release.",
+        "• Automated redaction covers the six Philippine ID families; free-form names, residential",
+        "  addresses, and email addresses remain visible here and require manual FOI officer review.",
+    ]
+    for line in sec2_bullets:
+        c.drawString(margin_x, y, line)
+        y -= 14.5
+
+    draw_footer(1)
+    c.showPage()
+
+    # ------------------------------------------------------------------
+    # PAGE 2: Annex A — Beneficiary Verification & Disbursement Schedule
+    # ------------------------------------------------------------------
+    c.setFillColor(navy)
+    c.setFont("NotoSans-Bold", 11.5)
+    c.drawCentredString(
+        page_w / 2.0,
+        page_h - 48,
+        "ANNEX A — SYNTHETIC BENEFICIARY VERIFICATION SCHEDULE (BATCH 2026-Q3)",
+    )
+    c.setStrokeColor(navy)
+    c.setLineWidth(1.0)
+    c.line(margin_x, page_h - 58, page_w - margin_x, page_h - 58)
+
+    c.setFillColor(muted)
+    c.setFont("NotoSans", 9.2)
+    c.drawString(
+        margin_x,
+        page_h - 76,
+        "Each record card below contains synthetic disbursement and identity entries for FOI review.",
+    )
+
+    def draw_record_card(y_top: float, header: str, rows: list[str]) -> float:
+        card_h = 24 + (len(rows) * 18) + 10
+        c.setFillColor(card_bg)
+        c.setStrokeColor(rule_gray)
+        c.setLineWidth(0.8)
+        c.rect(margin_x, y_top - card_h, content_w, card_h, stroke=1, fill=1)
+
+        c.setFillColor(tint_bg)
+        c.rect(margin_x, y_top - 22, content_w, 22, stroke=1, fill=1)
+        c.setFillColor(navy)
+        c.setFont("NotoSans-Bold", 9.8)
+        c.drawString(margin_x + 10, y_top - 15, header)
+
+        c.setFillColor(ink)
+        c.setFont("NotoSans", 9.6)
+        row_y = y_top - 40
+        for row_text in rows:
+            c.drawString(margin_x + 12, row_y, row_text)
+            row_y -= 18
+        return y_top - card_h - 16
+
+    y2 = page_h - 96
+    y2 = draw_record_card(
+        y2,
+        "RECORD 1 — VOUCHER NO. VCH-2026-001 (DISBURSED: PHP 450,000.00)",
+        [
+            "Full Name (manual FOI review): Juan Dela Cruz (Synthetic)",
+            "Address (manual FOI review): 14 Sample Narra St., Brgy. Maligaya, Quezon City",
+            "PhilSys Card Number: 0000-1111-2222-3333",
+            "Taxpayer Identification Number: 000-111-222",
+            "SSS Number: 0000111122",
+            "Mobile Number: +63 900 111 2222",
+        ],
+    )
+    y2 = draw_record_card(
+        y2,
+        "RECORD 2 — VOUCHER NO. VCH-2026-002 (DISBURSED: PHP 420,000.00)",
+        [
+            "Full Name (manual FOI review): Maria Clara Santos (Synthetic)",
+            "Address (manual FOI review): 28 Demo Sampaguita Ave., Brgy. San Isidro, Cebu City",
+            "PhilHealth PIN: 00-111111111-2",
+            "Pag-IBIG MID: 0000-1111-2222",
+            "Branch Registry TIN: 000-222-333-000",
+            "Mobile No.: 0900-222-3333",
+        ],
+    )
+    y2 = draw_record_card(
+        y2,
+        "RECORD 3 — VOUCHER NO. VCH-2026-003 (DISBURSED: PHP 380,000.00)",
+        [
+            "Full Name (manual FOI review): Jose Protacio Reyes (Synthetic)",
+            "Unlabeled 12-digit registry entry: 000011112222",
+            "PhilHealth PIN: 111122223333",
+            "Batch Audit Serial (17 digits, non-ID boundary): 99998888777766665",
+        ],
+    )
+
+    draw_footer(2)
+    c.showPage()
+
+    # ------------------------------------------------------------------
+    # PAGE 3: Annex B — Field Verification Notes, Checklist & Signatory
+    # ------------------------------------------------------------------
+    c.setFillColor(navy)
+    c.setFont("NotoSans-Bold", 11.5)
+    c.drawCentredString(
+        page_w / 2.0,
+        page_h - 48,
+        "ANNEX B — FOI PROCESSING NOTES AND OFFICER CERTIFICATION",
+    )
+    c.setStrokeColor(navy)
+    c.setLineWidth(1.0)
+    c.line(margin_x, page_h - 58, page_w - margin_x, page_h - 58)
+
+    y3 = draw_section_bar(page_h - 76, "III. FIELD VERIFICATION NOTES")
+    c.setFillColor(ink)
+    c.setFont("NotoSans", 10)
+    notes_lines = [
+        "1. Verified PhilSys Card Number: 1111222233334444",
+        "2. Verified Pag-IBIG MID Number: 222233334444",
+        "3. Regional Liaison Mobile Number: +639003334444",
+        "4. Conflicting Registry Entry — TIN / Pag-IBIG MID: 333344445555",
+        "5. Invalid shape entry kept literal for inspection: TIN: 12345",
+    ]
+    for line in notes_lines:
+        c.drawString(margin_x, y3, line)
+        y3 -= 20
+
+    y3 -= 8
+    y3 = draw_section_bar(y3, "IV. PRE-RELEASE CHECKLIST (FOI OFFICER ACTION REQUIRED)")
+    c.setFillColor(ink)
+    c.setFont("NotoSans", 9.8)
+    checklist_lines = [
+        "• Confirm all six Philippine ID families are masked to [REDACTED] in the sanitized export.",
+        "• Review unredacted requestor and beneficiary names, addresses, and emails manually.",
+        "• Retain only the verified sanitized release copy for FOI portal transmittal.",
+    ]
+    for line in checklist_lines:
+        c.drawString(margin_x, y3, line)
+        y3 -= 18
+
+    y3 -= 10
+    y3 = draw_section_bar(y3, "V. CERTIFICATION AND SIGNATORY BLOCK")
+    c.setFillColor(ink)
+    c.setFont("NotoSans", 9.8)
+    c.drawString(
+        margin_x,
+        y3,
+        "Prepared and reviewed for synthetic demonstration under DSPR FOI Processing Protocol:",
+    )
+    y3 -= 42
+
+    c.setStrokeColor(ink)
+    c.setLineWidth(0.75)
+    c.line(margin_x, y3, margin_x + 220, y3)
+    y3 -= 14
+    c.setFont("NotoSans-Bold", 9.8)
+    c.drawString(margin_x, y3, "ANDRES BONIFACIO LIM (SYNTHETIC)")
+    y3 -= 14
+    c.setFont("NotoSans", 9.2)
+    c.setFillColor(muted)
+    c.drawString(margin_x, y3, "Freedom of Information Receiving Officer III — Date: December 9, 2026")
+
+    y3 -= 40
+    c.setStrokeColor(ink)
+    c.line(margin_x, y3, margin_x + 220, y3)
+    y3 -= 14
+    c.setFillColor(ink)
+    c.setFont("NotoSans-Bold", 9.8)
+    c.drawString(margin_x, y3, "GABRIELA SILANG CRUZ (SYNTHETIC)")
+    y3 -= 14
+    c.setFont("NotoSans", 9.2)
+    c.setFillColor(muted)
+    c.drawString(margin_x, y3, "FOI Decision Maker / Director IV — Approved for Synthetic Release")
+
+    draw_footer(3)
+    c.showPage()
+    c.save()
+    return path
+
+
 def _write_expectations_and_readme() -> None:
     expectations = {
         "01_paste_and_txt_showcase": {
@@ -293,6 +604,55 @@ def _write_expectations_and_readme() -> None:
                 "3333444455",
             ],
         },
+        "05_foi_memorandum_sample": {
+            "filename": "05_foi_memorandum_sample.pdf",
+            "expected_page_count": 3,
+            "expected_unit_count": 59,
+            "expected_soft_join_count": 6,
+            "expected_finding_count": 15,
+            "expected_classifications": [
+                "PH_MOBILE",
+                "PHILSYS_PCN",
+                "BIR_TIN",
+                "SSS_NUMBER",
+                "PH_MOBILE",
+                "PHILHEALTH_PIN",
+                "PAGIBIG_MID",
+                "BIR_TIN",
+                "PH_MOBILE",
+                "OVERLAPPING_FORMATS",
+                "PHILHEALTH_PIN",
+                "PHILSYS_PCN",
+                "PAGIBIG_MID",
+                "PH_MOBILE",
+                "OVERLAPPING_FORMATS",
+            ],
+            "expected_untouched_substrings": [
+                "Atty. Elena Bautista (Synthetic)",
+                "Juan Dela Cruz (Synthetic)",
+                "Maria Clara Santos (Synthetic)",
+                "Jose Protacio Reyes (Synthetic)",
+                "99998888777766665",
+                "TIN: 12345",
+            ],
+            "forbidden_substrings": [
+                "0900 111 2222",
+                "0000-1111-2222-3333",
+                "000-111-222",
+                "0000111122",
+                "+63 900 111 2222",
+                "00-111111111-2",
+                "0000-1111-2222",
+                "000-222-333-000",
+                "0900-222-3333",
+                "000011112222",
+                "111122223333",
+                "1111222233334444",
+                "222233334444",
+                "+639003334444",
+                "333344445555",
+            ],
+        },
     }
     (DEMO_DIR / "expectations.json").write_text(
         json.dumps(expectations, indent=2) + "\n", encoding="utf-8"
@@ -308,6 +668,7 @@ All files in `demo_kit/` contain **100% synthetic placeholder values** (zero rea
 | `02_ordinary_text_document.pdf` | Ordinary 2-page upright single-column PDF with visual line wrap (`[wrapped]`) and page-break digit boundary (`123456` / `7890`) | 5 findings redacted; regenerated PDF & TXT exports verified with zero rescan hits |
 | `03_ineligible_scanned_image_only.pdf` | Image-only raster PDF with zero machine-readable text layer | Rejected safely with `PDF_IMAGE_ONLY` (OCR out of scope) |
 | `04_ordinary_split_runs_and_table.docx` | Ordinary DOCX with split `<w:r>` runs (`[split-runs]`), `<w:br/>` hard break, and `ADJACENT_TABLE_LABEL` 2-col vs non-adjacent 3-col table cells | 6 findings redacted; regenerated DOCX, PDF & TXT exports verified with zero rescan hits |
+| `05_foi_memorandum_sample.pdf` | 3-page synthetic Philippine FOI disclosure memorandum with official header, narrative legal basis, visual line wrap, 3 beneficiary record cards, field notes, and signatory block | 15 findings across all 6 ID families redacted (0 blocking warnings); regenerated PDF, TXT & DOCX exports verified with zero rescan hits |
 
 ## Launch Command (Windows PowerShell, Offline)
 
@@ -324,6 +685,7 @@ def main() -> int:
     _write_02_ordinary_pdf()
     _write_03_ineligible_pdf()
     _write_04_ordinary_docx()
+    _write_05_foi_memorandum_pdf()
     _write_expectations_and_readme()
     print(f"Generated synthetic demo kit in {DEMO_DIR}")
     return 0
