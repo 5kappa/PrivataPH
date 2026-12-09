@@ -341,6 +341,23 @@ def _run_viewer_check(source):
                     && Math.abs(selector.getBoundingClientRect().bottom - action.getBoundingClientRect().bottom) < 1
                     && document.getElementById('panel-automata').hidden;
                 })()""")
+                if width > 960:
+                    assert window.evaluate_js("""(() => {
+                      const cards = document.querySelectorAll('.review-grid > .card');
+                      const leftRect = cards[0].getBoundingClientRect();
+                      const rightRect = cards[1].getBoundingClientRect();
+                      const padBottom = parseFloat(getComputedStyle(cards[1]).paddingBottom);
+                      const sanitized = document.getElementById('sanitized-preview');
+                      const sanitizedRect = sanitized.getBoundingClientRect();
+                      return Math.abs(leftRect.bottom - rightRect.bottom) <= 2
+                        && Math.abs(sanitizedRect.bottom - (rightRect.bottom - padBottom)) <= 2
+                        && sanitized.clientHeight > 300;
+                    })()""")
+                else:
+                    assert window.evaluate_js("""(() => {
+                      const rect = document.getElementById('sanitized-preview').getBoundingClientRect();
+                      return rect.height >= 150 && rect.height <= 302;
+                    })()""")
                 if os.environ.get("PRIVATAPH_PREVIEW_UI_REVIEW") == "1":
                     window.evaluate_js("document.getElementById('docx-preview-tools').scrollIntoView({block:'start'})")
                     print(json.dumps({"review_size": [width, height]}), flush=True)

@@ -370,6 +370,24 @@ textarea {
   gap: var(--group-gap);
 }
 
+.review-grid > .card {
+  display: flex;
+  flex-direction: column;
+}
+
+.sanitized-preview-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 150px;
+}
+
+#sanitized-preview {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  max-height: none;
+}
+
 .text-preview {
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: 12px;
@@ -887,6 +905,17 @@ mark.finding-active {
   .review-grid,
   .automata-grid {
     grid-template-columns: 1fr;
+  }
+  .sanitized-preview-wrap {
+    position: static;
+    flex: none;
+    min-height: 0;
+  }
+  #sanitized-preview {
+    position: static;
+    inset: auto;
+    min-height: 150px;
+    max-height: 300px;
   }
 }
 
